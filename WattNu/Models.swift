@@ -13,6 +13,7 @@ struct MobileConfig: Codable, Equatable {
     let microsoft: MobileMicrosoftConfig?
     let timeComponentsEnabled: Bool?
     let allowTimeOnCompletedCommissions: Bool?
+    let completedCommissionTimeDays: Int?
     let showServiceTargetTimes: Bool?
     let showWorkTimeTargetTimes: Bool?
 
@@ -21,6 +22,7 @@ struct MobileConfig: Codable, Equatable {
         case microsoft
         case timeComponentsEnabled = "time_components_enabled"
         case allowTimeOnCompletedCommissions = "allow_time_on_completed_commissions"
+        case completedCommissionTimeDays = "completed_commission_time_days"
         case showServiceTargetTimes = "show_service_target_times"
         case showWorkTimeTargetTimes = "show_work_time_target_times"
     }
@@ -472,8 +474,12 @@ struct Commission: Codable, Identifiable, Hashable {
         canEdit ?? true
     }
 
-    func allowsNewTimeEntries(allowOnCompleted: Bool) -> Bool {
-        allowOnCompleted || !["done", "awaiting_invoice", "tenant_charge_review"].contains(localStatus)
+    func allowsNewTimeEntries(allowOnCompleted: Bool, maxDays: Int = 0, at date: Date = Date()) -> Bool {
+        guard ["done", "awaiting_invoice", "tenant_charge_review"].contains(localStatus) else { return true }
+        guard allowOnCompleted else { return false }
+        guard maxDays > 0 else { return true }
+        guard let days = Formatters.timeRecordingDaysSinceCompletion(completedAt, at: date) else { return false }
+        return days <= maxDays
     }
 
     var isActionableValue: Bool {

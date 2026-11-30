@@ -741,10 +741,11 @@ private extension CommissionOfflineStore {
             if method == "POST", parts.count == 4, parts[3] == "time" {
                 let configuration = try resources["/api/mobile/config"].map { try CommissionOfflineJSON.object($0.data) } ?? [:]
                 let allowOnCompleted = configuration["allow_time_on_completed_commissions"] as? Bool ?? true
+                let maxDays = configuration["completed_commission_time_days"] as? Int ?? 0
                 let item = try JSONDecoder().decode(Commission.self, from: CommissionOfflineJSON.data(commission))
-                if !item.allowsNewTimeEntries(allowOnCompleted: allowOnCompleted) {
+                if !item.allowsNewTimeEntries(allowOnCompleted: allowOnCompleted, maxDays: maxDays, at: createdAt) {
                     snapshot = previous
-                    throw InspectionOfflineError.message("Für diesen abgeschlossenen Auftrag können keine neuen Zeiten erfasst werden.")
+                    throw InspectionOfflineError.message("Für diesen abgeschlossenen Auftrag können keine neuen Zeiten erfasst werden. Die nachträgliche Zeiterfassung ist deaktiviert, die Nachtragsfrist ist abgelaufen oder das Abschlussdatum fehlt.")
                 }
             }
             var basePath = parent

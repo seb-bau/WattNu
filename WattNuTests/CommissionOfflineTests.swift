@@ -8,12 +8,13 @@ struct CommissionOfflineTests {
     private let baseURL = URL(string: "https://example.invalid")!
     private let user = AppUser(id: 1, email: "one@example.invalid", displayName: "One", craftsmanErpId: nil, isAdmin: false, isForeman: false)
 
-    private func fixture(_ directory: URL, otherUserTime: Bool = false, acknowledge: Bool = false, status: String = "in_progress", allowOnCompleted: Bool? = nil, profile: String? = nil) throws -> CommissionOfflineStore {
+    private func fixture(_ directory: URL, otherUserTime: Bool = false, acknowledge: Bool = false, status: String = "in_progress", allowOnCompleted: Bool? = nil, profile: String? = nil, maxDays: Int = 0, completedAt: String? = nil) throws -> CommissionOfflineStore {
         var snapshot = CommissionOfflineSnapshot()
         let userData = try CommissionOfflineJSON.object(JSONEncoder().encode(user))
         for id in [10, 11] {
             let path = "/api/commissions/\(id)"
-            let item: [String: Any] = ["id": id, "local_status": status, "positions": [], "assigned_user": userData, "is_own": true, "can_edit": true, "is_actionable": true, "title": "Auftrag"]
+            var item: [String: Any] = ["id": id, "local_status": status, "positions": [], "assigned_user": userData, "is_own": true, "can_edit": true, "is_actionable": true, "title": "Auftrag"]
+            if let completedAt { item["completed_at"] = completedAt }
             snapshot.resources[path] = CommissionOfflineResource(path: path, query: [], data: try CommissionOfflineJSON.data(["item": item]), fetchedAt: Date())
             for suffix in ["time", "materials", "photos"] {
                 let key = path + "/" + suffix
@@ -30,9 +31,9 @@ struct CommissionOfflineTests {
             ]
             snapshot.resources[path] = CommissionOfflineResource(path: path, query: [], data: try CommissionOfflineJSON.data(["items": [item]]), fetchedAt: Date())
         }
-        if let allowOnCompleted {
+        if allowOnCompleted != nil || maxDays > 0 {
             let path = "/api/mobile/config"
-            snapshot.resources[path] = CommissionOfflineResource(path: path, query: [], data: try CommissionOfflineJSON.data(["password_login_enabled": true, "allow_time_on_completed_commissions": allowOnCompleted]), fetchedAt: Date())
+            snapshot.resources[path] = CommissionOfflineResource(path: path, query: [], data: try CommissionOfflineJSON.data(["password_login_enabled": true, "allow_time_on_completed_commissions": allowOnCompleted ?? true, "completed_commission_time_days": maxDays]), fetchedAt: Date())
         }
         let photosPath = "/api/commissions/10/photos"
         let photosQuery = [CommissionOfflineQuery(name: "context", value: "order")]
@@ -126,6 +127,32 @@ struct CommissionOfflineTests {
         let item = try await book(store)
         #expect(item.minutes == 60)
         #expect(store.snapshot.operations.count == 1)
+    }
+
+    @Test func cachedDayLimitsBlockExpiredOfflineBookingsWithoutDiscardingExistingEntries() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try fixture(directory, otherUserTime: true, status: "done", allowOnCompleted: true, maxDays: 7, completedAt: "2020-01-01T00:00:00Z")
+        defer { store.stop() }
+        do {
+            _ = try await book(store, commissionID: 11, serviceDate: "2020-01-02")
+            Issue.record("Ein altes Leistungsdatum darf die abgelaufene Nachtragsfrist nicht umgehen.")
+        } catch {
+            #expect(error.localizedDescription.contains("Nachtragsfrist"))
+        }
+        #expect(store.snapshot.operations.isEmpty)
+        let data = try await store.execute(path: "/api/commissions/11/time", method: "GET", body: nil, contentType: nil, accept: "application/json")
+        #expect(try (CommissionOfflineJSON.object(data)["items"] as? [[String: Any]])?.count == 1)
+    }
+
+    @Test func locallyCompletedOrdersCanStillQueueTimesWithinTheDayLimit() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try fixture(directory, allowOnCompleted: true, maxDays: 7)
+        defer { store.stop() }
+        _ = try await store.execute(path: "/api/commissions/10/complete", method: "POST", body: CommissionOfflineJSON.data(["completed": true]), contentType: "application/json", accept: "application/json")
+        _ = try await book(store)
+        #expect(store.snapshot.operations.count == 2)
     }
 
     @Test func offlineCompletionUsesTheConfiguredTimeRecordingPolicy() async throws {

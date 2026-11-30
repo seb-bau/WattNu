@@ -8,6 +8,20 @@
 import Foundation
 
 enum Formatters {
+    private static let timeRecordingCalendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        return calendar
+    }()
+
+    static func timeRecordingDaysSinceCompletion(_ value: String?, at date: Date) -> Int? {
+        guard let completed = appointmentDate(from: value) else { return nil }
+        return timeRecordingCalendar.dateComponents(
+            [.day], from: timeRecordingCalendar.startOfDay(for: completed),
+            to: timeRecordingCalendar.startOfDay(for: date)
+        ).day
+    }
+
     static func commissionCreationDate(_ value: String?) -> Date? {
         appointmentDate(from: value)
     }
