@@ -176,6 +176,29 @@ final class SessionStore: ObservableObject {
         }
     }
 
+    func configureLogin(using configuration: LoginSetupConfiguration) async -> Bool {
+        guard !isLoading, !isAuthenticated else { return false }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
+        do {
+            let config = try await configuration.fetchMobileConfig()
+            guard !Task.isCancelled, !isAuthenticated else { return false }
+            clearSession()
+            localSettings.baseURLString = configuration.baseURL.absoluteString
+            applyCurrentBaseURL()
+            mobileConfigRequestID = nil
+            mobileConfig = config
+            mobileConfigErrorMessage = nil
+            return true
+        } catch {
+            guard !Task.isCancelled, !error.isRequestCancellation else { return false }
+            errorMessage = "Verbindung aus dem QR-Code konnte nicht eingerichtet werden. \(error.localizedDescription)"
+            return false
+        }
+    }
+
     func login(email: String, password: String) async {
         isLoading = true
         errorMessage = nil
