@@ -95,8 +95,16 @@ struct TimeSectionView: View {
 
     private var canAddTimeEntries: Bool {
         commission.canEditValue && commission.allowsNewTimeEntries(
-            allowOnCompleted: session.allowTimeOnCompletedCommissions
+            allowOnCompleted: session.allowTimeOnCompletedCommissions,
+            maxDays: session.completedCommissionTimeDays
         )
+    }
+
+    private var timeRecordingRestriction: String {
+        let detail = session.allowTimeOnCompletedCommissions && session.completedCommissionTimeDays > 0
+            ? "Die Nachtragsfrist beträgt \(session.completedCommissionTimeDays) Kalendertage nach Auftragsabschluss. Sie ist abgelaufen oder das Abschlussdatum fehlt."
+            : "Die nachträgliche Zeiterfassung ist für diesen abgeschlossenen Auftrag deaktiviert."
+        return detail + " Bereits erfasste Zeiten werden weiterhin angezeigt."
     }
 
     var body: some View {
@@ -104,7 +112,7 @@ struct TimeSectionView: View {
             if !canAddTimeEntries && editingEntry == nil {
                 Section("Zeiterfassung") {
                     Text(commission.canEditValue
-                         ? "Die nachträgliche Zeiterfassung ist für diesen abgeschlossenen Auftrag deaktiviert. Bereits erfasste Zeiten werden weiterhin angezeigt."
+                         ? timeRecordingRestriction
                          : "Zeiten sind für Kollegenaufträge nur lesend verfügbar.")
                         .foregroundStyle(.secondary)
                 }
