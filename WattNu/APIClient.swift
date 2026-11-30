@@ -402,7 +402,7 @@ final class APIClient {
         )
     }
     
-    func fetchCommissionContacts(commissionId: Int, refresh: Bool = false) async throws -> [CommissionContactItem] {
+    func fetchCommissionContacts(commissionId: Int, refresh: Bool = true) async throws -> [CommissionContactItem] {
         try requireToken()
         let response: CommissionContactsResponse = try await request(path: "/api/commissions/\(commissionId)/contacts", refreshBeforeReturning: refresh)
         return response.contactItems

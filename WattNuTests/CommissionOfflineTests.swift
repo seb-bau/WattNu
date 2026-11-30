@@ -8,7 +8,7 @@ struct CommissionOfflineTests {
     private let baseURL = URL(string: "https://example.invalid")!
     private let user = AppUser(id: 1, email: "one@example.invalid", displayName: "One", craftsmanErpId: nil, isAdmin: false, isForeman: false)
 
-    private func fixture(_ directory: URL, otherUserTime: Bool = false, acknowledge: Bool = false, status: String = "in_progress", allowOnCompleted: Bool? = nil, profile: String? = nil, maxDays: Int = 0, completedAt: String? = nil) throws -> CommissionOfflineStore {
+    private func fixture(_ directory: URL, otherUserTime: Bool = false, acknowledge: Bool = false, status: String = "in_progress", allowOnCompleted: Bool? = nil, profile: String? = nil, maxDays: Int = 0, completedAt: String? = nil, contacts: [[String: Any]]? = nil) throws -> CommissionOfflineStore {
         var snapshot = CommissionOfflineSnapshot()
         let userData = try CommissionOfflineJSON.object(JSONEncoder().encode(user))
         for id in [10, 11] {
@@ -16,6 +16,10 @@ struct CommissionOfflineTests {
             var item: [String: Any] = ["id": id, "local_status": status, "positions": [], "assigned_user": userData, "is_own": true, "can_edit": true, "is_actionable": true, "title": "Auftrag"]
             if let completedAt { item["completed_at"] = completedAt }
             snapshot.resources[path] = CommissionOfflineResource(path: path, query: [], data: try CommissionOfflineJSON.data(["item": item]), fetchedAt: Date())
+            if id == 10, let contacts {
+                let contactsPath = path + "/contacts"
+                snapshot.resources[contactsPath] = CommissionOfflineResource(path: contactsPath, query: [], data: try CommissionOfflineJSON.data(["contact_items": contacts]), fetchedAt: Date())
+            }
             for suffix in ["time", "materials", "photos"] {
                 let key = path + "/" + suffix
                 snapshot.resources[key] = CommissionOfflineResource(path: key, query: [], data: try CommissionOfflineJSON.data(["items": []]), fetchedAt: Date())
@@ -179,6 +183,24 @@ struct CommissionOfflineTests {
                 #expect(store.snapshot.operations.count == 1)
             }
         }
+    }
+
+    @Test func contactSelectionReplacesEvenARecentCachedFormerTenantWithTheCurrentServerResult() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let formerContact: [String: Any] = ["person_id": 50, "name": "Ausgeschiedener Vertragspartner", "email": "former@example.invalid", "additional_numbers": [String]()]
+        let store = try fixture(directory, contacts: [formerContact])
+        defer { store.stop() }
+        let client = APIClient(baseURL: baseURL)
+        client.accessToken = "test"
+        client.commissionStore = store
+
+        let contacts = try await client.fetchCommissionContacts(commissionId: 10)
+
+        #expect(contacts.isEmpty)
+        let resource = try #require(store.snapshot.resources["/api/commissions/10/contacts"])
+        let saved = try JSONDecoder().decode(CommissionContactsResponse.self, from: resource.data)
+        #expect(saved.contactItems.isEmpty)
     }
 
     @Test func completionTimeCheckCountsExistingAndLocallySavedBookings() async throws {
@@ -543,6 +565,9 @@ private final class OfflineTestURLProtocol: URLProtocol, @unchecked Sendable {
         var status = missing ? 404 : 200
         var data = Data((missing ? "{\"message\":\"Nicht bestätigt\"}" : "{\"items\":[]}").utf8)
         let profile = request.value(forHTTPHeaderField: "Authorization") ?? ""
+        if url.path == "/api/commissions/10/contacts" {
+            data = Data("{\"contact_items\":[]}".utf8)
+        }
         if missing, profile == "Bearer legacy-receipt" {
             status = 200
             data = (try? JSONSerialization.data(withJSONObject: ["id": url.lastPathComponent, "payload": ["item": timeItem(commissionID: 10)]])) ?? data
