@@ -83,13 +83,23 @@ struct ProcessInfoReadReceipt: Decodable, Equatable {
     }
 }
 
-struct ProcessInfoVisibleItem: Encodable {
+struct ProcessInfoVisibleItem: Codable {
     let id: String
     let version: Int
 }
 
 struct ProcessInfoReadRequest: Encodable {
     let items: [ProcessInfoVisibleItem]
+}
+
+struct ProcessInfoReadAllResponse: Decodable {
+    let summary: ProcessInfoUnreadSummary
+    let readItems: [ProcessInfoVisibleItem]
+
+    enum CodingKeys: String, CodingKey {
+        case summary
+        case readItems = "read_items"
+    }
 }
 
 @MainActor
@@ -106,6 +116,9 @@ final class ProcessInfoStore: ObservableObject {
     var requestedCommissionId: Int?
 
     private var revision = 0
+    private var readAllRequest: UUID?
+
+    @Published private(set) var isMarkingAllRead = false
 
     init() {
     }
@@ -113,6 +126,7 @@ final class ProcessInfoStore: ObservableObject {
     func refresh(
         apiClient: APIClient
     ) async {
+        guard readAllRequest == nil else { return }
         revision += 1
         let expected = revision
         let baseURL = apiClient.baseURL
@@ -127,6 +141,41 @@ final class ProcessInfoStore: ObservableObject {
                 return
             }
         }
+    }
+
+    func markRead(commissionId: Int, items: [ProcessInfoVisibleItem], apiClient: APIClient) async throws {
+        revision += 1
+        let expected = revision
+        let baseURL = apiClient.baseURL
+        let token = apiClient.accessToken
+        let summary = try await apiClient.markProcessInfosRead(commissionId: commissionId, items: items)
+        guard !Task.isCancelled, apiClient.baseURL == baseURL, apiClient.accessToken == token else {
+            throw CancellationError()
+        }
+        if revision == expected, readAllRequest == nil { apply(summary) }
+    }
+
+    func markAllRead(apiClient: APIClient) async throws -> ProcessInfoReadAllResponse {
+        guard readAllRequest == nil else { throw CancellationError() }
+        let requestID = UUID()
+        readAllRequest = requestID
+        isMarkingAllRead = true
+        revision += 1
+        let baseURL = apiClient.baseURL
+        let token = apiClient.accessToken
+        defer {
+            if readAllRequest == requestID {
+                readAllRequest = nil
+                isMarkingAllRead = false
+            }
+        }
+        let response = try await apiClient.markAllProcessInfosRead()
+        guard !Task.isCancelled, readAllRequest == requestID,
+              apiClient.baseURL == baseURL, apiClient.accessToken == token else {
+            throw CancellationError()
+        }
+        apply(response.summary)
+        return response
     }
 
     func apply(
@@ -192,6 +241,8 @@ final class ProcessInfoStore: ObservableObject {
 
     func reset() {
         revision += 1
+        readAllRequest = nil
+        isMarkingAllRead = false
         unreadTotal = 0
         unreadByCommission = [:]
         requestedCommissionId = nil
@@ -460,9 +511,10 @@ struct ProcessInfoView: View {
             }
 
             do {
-                let summary = try await session.apiClient.markProcessInfosRead(
+                try await store.markRead(
                     commissionId: commissionId,
-                    items: items
+                    items: items,
+                    apiClient: session.apiClient
                 )
 
                 for item in items {
@@ -480,7 +532,6 @@ struct ProcessInfoView: View {
                     }
                 }
 
-                store.apply(summary)
             } catch {
                 if !error.isRequestCancellation {
                     errorMessage = error.localizedDescription

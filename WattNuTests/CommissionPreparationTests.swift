@@ -390,6 +390,167 @@ struct CommissionPreparationTests {
         #expect(store.unreadByCommission.isEmpty)
     }
 
+    @Test func readAllWaitsForServerConfirmationAndSuspendsBadgePolling() async throws {
+        let fixture = try fixture(dates: [])
+        defer { fixture.close() }
+        let path = "/api/process-infos/read-all"
+        fixture.scenario.setReplies([.response(200, try CommissionOfflineJSON.data(["summary": ["total": 0, "by_commission": ["10": 0]], "read_items": [["id": "office", "version": 2]]]))], for: path)
+        fixture.scenario.hold(path)
+        let client = apiClient(fixture)
+        let store = ProcessInfoStore()
+        store.apply(ProcessInfoUnreadSummary(total: 2, byCommission: ["10": 2]))
+        let task = Task { try await store.markAllRead(apiClient: client) }
+        defer { task.cancel(); fixture.scenario.release(path) }
+        try await waitUntil { fixture.scenario.hasHeldResponse(path) }
+        #expect(store.unreadTotal == 2)
+        #expect(store.isMarkingAllRead)
+        await store.refresh(apiClient: client)
+        #expect(fixture.scenario.count("/api/process-infos/unread") == 0)
+        fixture.scenario.release(path)
+        let response = try await task.value
+        #expect(response.readItems.first?.id == "office")
+        #expect(response.readItems.first?.version == 2)
+        #expect(store.unreadTotal == 0)
+        #expect(store.unreadCount(commissionId: 10) == 0)
+        #expect(!store.isMarkingAllRead)
+        #expect(fixture.store.snapshot.operations.isEmpty)
+    }
+
+    @Test(arguments: [0, 404, 500])
+    func aFailedReadAllDoesNotClearTheBadgeOrQueueItOffline(status: Int) async throws {
+        let fixture = try fixture(dates: [])
+        defer { fixture.close() }
+        let path = "/api/process-infos/read-all"
+        let reply: PreparationReply = status == 0 ? .failure(.notConnectedToInternet) : .response(status, Data("{}".utf8))
+        fixture.scenario.setReplies([reply], for: path)
+        let store = ProcessInfoStore()
+        store.apply(ProcessInfoUnreadSummary(total: 2, byCommission: ["10": 2]))
+        do {
+            _ = try await store.markAllRead(apiClient: apiClient(fixture))
+            Issue.record("Ein fehlgeschlagener Reset muss einen Fehler melden.")
+        } catch {
+            #expect(store.unreadTotal == 2)
+            #expect(store.unreadCount(commissionId: 10) == 2)
+            #expect(!store.isMarkingAllRead)
+            #expect(fixture.store.snapshot.operations.isEmpty)
+        }
+    }
+
+    @Test(arguments: ["logout", "token", "backend"])
+    func aReadAllResponseCannotAffectAChangedSession(change: String) async throws {
+        let fixture = try fixture(dates: [])
+        defer { fixture.close() }
+        let path = "/api/process-infos/read-all"
+        fixture.scenario.setReplies([.response(200, try CommissionOfflineJSON.data(["summary": ["total": 0, "by_commission": [:]], "read_items": []]))], for: path)
+        fixture.scenario.hold(path)
+        let client = apiClient(fixture)
+        let store = ProcessInfoStore()
+        store.apply(ProcessInfoUnreadSummary(total: 2, byCommission: ["10": 2]))
+        let task = Task { try await store.markAllRead(apiClient: client) }
+        defer { task.cancel(); fixture.scenario.release(path) }
+        try await waitUntil { fixture.scenario.hasHeldResponse(path) }
+        if change == "logout" { store.reset() }
+        else if change == "token" { client.accessToken = "changed" }
+        else { client.baseURL = URL(string: "https://other.example.invalid")! }
+        fixture.scenario.release(path)
+        do {
+            _ = try await task.value
+            Issue.record("Eine Antwort aus einer früheren Sitzung darf nicht angewendet werden.")
+        } catch is CancellationError {
+            #expect(store.unreadTotal == (change == "logout" ? 0 : 2))
+            #expect(!store.isMarkingAllRead)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func olderPollingAndReadReceiptsCannotRestoreTheBadgeAfterReadAll(readReceipt: Bool) async throws {
+        let fixture = try fixture(dates: [])
+        defer { fixture.close() }
+        let client = apiClient(fixture)
+        client.commissionStore = nil
+        let oldPath = readReceipt ? "/api/commissions/10/infos/read" : "/api/process-infos/unread"
+        fixture.scenario.setReplies([.response(200, try CommissionOfflineJSON.data(["total": 1, "by_commission": ["10": 1]]))], for: oldPath)
+        fixture.scenario.hold(oldPath)
+        let store = ProcessInfoStore()
+        let oldTask = Task {
+            if readReceipt {
+                try await store.markRead(commissionId: 10, items: [ProcessInfoVisibleItem(id: "office", version: 1)], apiClient: client)
+            } else {
+                await store.refresh(apiClient: client)
+            }
+        }
+        defer { oldTask.cancel(); fixture.scenario.release(oldPath) }
+        try await waitUntil { fixture.scenario.hasHeldResponse(oldPath) }
+        fixture.scenario.setReplies([.response(200, try CommissionOfflineJSON.data(["summary": ["total": 0, "by_commission": [:]], "read_items": []]))], for: "/api/process-infos/read-all")
+        _ = try await store.markAllRead(apiClient: client)
+        fixture.scenario.release(oldPath)
+        try await oldTask.value
+        #expect(store.unreadTotal == 0)
+        #expect(store.unreadByCommission.isEmpty)
+    }
+
+    @Test func readAllKeepsNewlyArrivedInfosInTheReturnedServerCount() async throws {
+        let fixture = try fixture(dates: [])
+        defer { fixture.close() }
+        fixture.scenario.setReplies([.response(200, try CommissionOfflineJSON.data(["summary": ["total": 1, "by_commission": ["10": 1]], "read_items": [["id": "office", "version": 1]]]))], for: "/api/process-infos/read-all")
+        let store = ProcessInfoStore()
+        _ = try await store.markAllRead(apiClient: apiClient(fixture))
+        #expect(store.unreadTotal == 1)
+        #expect(store.unreadCount(commissionId: 10) == 1)
+    }
+
+    @Test func bulkReadConfirmationsPreserveNewerVersionsBookingsAndPhotoFiles() async throws {
+        let shared = processInfo("shared", body: "Alte Zusatzinfo", isUnread: true)
+        var newer = processInfo("newer", body: "Geänderte Zusatzinfo", isUnread: true)
+        newer["version"] = 2
+        let untouched = processInfo("untouched", body: "Neue Zusatzinfo", isUnread: true)
+        let sharedPath = "/api/commissions/20/infos"
+        let resource = CommissionOfflineResource(path: sharedPath, query: [], data: try CommissionOfflineJSON.data(["items": [shared]]), fetchedAt: Date())
+        let booking = CommissionOfflineOperation(path: "/api/commissions/10/time", method: "POST", body: try CommissionOfflineJSON.data(["minutes": 60]), contentType: "application/json", bodyFilename: nil, localResponse: try CommissionOfflineJSON.data(["item": ["id": -2, "minutes": 60]]), localID: -2, createdAt: Date())
+        let fixture = try fixture(dates: [], infos: [shared, newer, untouched], resources: [resource], operations: [booking])
+        defer { fixture.close() }
+        let image = Data([1, 2, 3, 4])
+        _ = try await apiClient(fixture).uploadCommissionPhoto(commissionId: 10, imageData: image, caption: "Offline erfasst")
+        let previous = fixture.store.snapshot.operations
+        let photo = try #require(previous.first { $0.bodyFilename != nil })
+        let account = SHA256.hash(data: Data("\(baseURL.absoluteString)|1".utf8)).map { String(format: "%02x", $0) }.joined()
+        let root = fixture.directory.appendingPathComponent(account)
+        let file = root.appendingPathComponent(try #require(photo.bodyFilename))
+        let bytes = try Data(contentsOf: file)
+        try fixture.store.applyReadConfirmations([ProcessInfoVisibleItem(id: "shared", version: 1), ProcessInfoVisibleItem(id: "newer", version: 1)])
+        #expect(fixture.store.snapshot.operations.map(\.id) == previous.map(\.id))
+        #expect(fixture.store.snapshot.operations.map(\.body) == previous.map(\.body))
+        #expect(try Data(contentsOf: file) == bytes)
+        let persisted = try JSONDecoder().decode(CommissionOfflineSnapshot.self, from: Data(contentsOf: root.appendingPathComponent("state.json")))
+        #expect(persisted.operations.map(\.id) == previous.map(\.id))
+        let own = try #require(persisted.resources["/api/commissions/10/infos"])
+        let messages = try #require(CommissionOfflineJSON.object(own.data)["items"] as? [[String: Any]])
+        #expect(messages.first { $0["id"] as? String == "shared" }?["is_unread"] as? Bool == false)
+        #expect(messages.first { $0["id"] as? String == "newer" }?["is_unread"] as? Bool == true)
+        #expect(messages.first { $0["id"] as? String == "untouched" }?["is_unread"] as? Bool == true)
+        let other = try #require(persisted.resources[sharedPath])
+        #expect(try (CommissionOfflineJSON.object(other.data)["items"] as? [[String: Any]])?.first?["is_unread"] as? Bool == false)
+    }
+
+    @Test func anOlderInfoRefreshCannotUndoConfirmedBulkReads() async throws {
+        let message = processInfo("office", body: "Zusatzinfo", isUnread: true)
+        let fixture = try fixture(dates: [], infos: [message])
+        defer { fixture.close() }
+        let path = "/api/mobile/offline-data"
+        fixture.scenario.setReplies([.response(200, try processInfoResponse([message]))], for: path)
+        fixture.scenario.hold(path)
+        let client = apiClient(fixture)
+        let task = Task { try await client.fetchProcessInfos(commissionId: 10, refresh: true) }
+        defer { task.cancel(); fixture.scenario.release(path) }
+        try await waitUntil { fixture.scenario.hasHeldResponse(path) }
+        try fixture.store.applyReadConfirmations([ProcessInfoVisibleItem(id: "office", version: 1)])
+        fixture.scenario.release(path)
+        do { _ = try await task.value } catch is CancellationError {}
+        let resource = try #require(fixture.store.snapshot.resources["/api/commissions/10/infos"])
+        let messages = try #require(CommissionOfflineJSON.object(resource.data)["items"] as? [[String: Any]])
+        #expect(messages.first?["is_unread"] as? Bool == false)
+    }
+
     @Test func anOlderHeldListResponseCannotRestoreAnOrderAfterIts404() async throws {
         let item = try listCommission(8)
         let list = try listResource([item])

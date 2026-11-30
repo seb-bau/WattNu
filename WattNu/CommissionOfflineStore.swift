@@ -1305,6 +1305,34 @@ private extension CommissionOfflineStore {
 }
 
 extension CommissionOfflineStore {
+    func applyReadConfirmations(_ items: [ProcessInfoVisibleItem]) throws {
+        let versions = items.reduce(into: [String: Int]()) { result, item in
+            result[item.id] = max(result[item.id] ?? 0, item.version)
+        }
+        let previous = snapshot
+        do {
+            for (key, resource) in snapshot.resources where resource.path.hasSuffix("/infos") {
+                var payload = try CommissionOfflineJSON.object(resource.data)
+                guard var messages = payload["items"] as? [[String: Any]] else { continue }
+                for index in messages.indices {
+                    guard let id = messages[index]["id"] as? String,
+                          let version = messages[index]["version"] as? Int,
+                          let confirmed = versions[id], version <= confirmed else { continue }
+                    messages[index]["is_unread"] = false
+                }
+                payload["items"] = messages
+                var updated = resource
+                updated.data = try CommissionOfflineJSON.data(payload)
+                snapshot.resources[key] = updated
+            }
+            try persist()
+            dataEpoch += 1
+        } catch {
+            snapshot = previous
+            throw error
+        }
+    }
+
     var preparationIssues: [SynchronizationPreparationIssue] {
         let groups = Dictionary(grouping: snapshot.preparationErrors.keys) { key in
             let path = resourceForKey(key).path

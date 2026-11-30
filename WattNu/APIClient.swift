@@ -392,6 +392,15 @@ final class APIClient {
             path: "/api/process-infos/unread"
         )
     }
+
+    func markAllProcessInfosRead() async throws -> ProcessInfoReadAllResponse {
+        try requireToken()
+        return try await send(
+            path: "/api/process-infos/read-all",
+            method: "POST",
+            body: EmptyRequest()
+        )
+    }
     
     func fetchCommissionContacts(commissionId: Int, refresh: Bool = false) async throws -> [CommissionContactItem] {
         try requireToken()
