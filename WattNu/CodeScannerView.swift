@@ -9,10 +9,11 @@ import SwiftUI
 import AVFoundation
 
 struct CodeScannerView: UIViewControllerRepresentable {
+    var qrOnly = false
     let onCode: (String) -> Void
 
     func makeUIViewController(context: Context) -> ScannerViewController {
-        ScannerViewController(onCode: onCode)
+        ScannerViewController(qrOnly: qrOnly, onCode: onCode)
     }
 
     func updateUIViewController(_ uiViewController: ScannerViewController, context: Context) {
@@ -20,6 +21,7 @@ struct CodeScannerView: UIViewControllerRepresentable {
 }
 
 final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
+    private let qrOnly: Bool
     private let onCode: (String) -> Void
     private let captureSession = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "de.datlaeuft.scanner.session")
@@ -28,7 +30,8 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
     private var hasScanned = false
     private var messageLabel: UILabel?
 
-    init(onCode: @escaping (String) -> Void) {
+    init(qrOnly: Bool = false, onCode: @escaping (String) -> Void) {
+        self.qrOnly = qrOnly
         self.onCode = onCode
         super.init(nibName: nil, bundle: nil)
     }
@@ -119,7 +122,7 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
                     self.captureSession.addOutput(output)
                     output.setMetadataObjectsDelegate(self, queue: .main)
 
-                    let requestedTypes: [AVMetadataObject.ObjectType] = [
+                    let requestedTypes: [AVMetadataObject.ObjectType] = self.qrOnly ? [.qr] : [
                         .qr,
                         .ean8,
                         .ean13,

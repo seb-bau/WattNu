@@ -6,6 +6,9 @@ struct LoginView: View {
     @State private var email = ""
     @State private var password = ""
     @State private var showSettings = false
+    @State private var showScanner = false
+    @State private var scannedCode: String?
+    @FocusState private var isEmailFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -27,6 +30,7 @@ struct LoginView: View {
                 VStack(spacing: 14) {
                     if session.isPasswordLoginAvailable {
                         TextField("E-Mail", text: $email)
+                            .focused($isEmailFocused)
                             .textContentType(.username)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
@@ -85,6 +89,7 @@ struct LoginView: View {
                     }
                 }
                 .padding(.horizontal, 24)
+                .disabled(session.isLoading)
 
                 Spacer()
 
@@ -95,6 +100,7 @@ struct LoginView: View {
                         Label("Verbindung einrichten", systemImage: "gearshape")
                     }
                     .foregroundStyle(.secondary)
+                    .disabled(session.isLoading)
 
                     if let privacyURL = URL(
                         string: "https://www.mach-ma.app/datenschutz.html"
@@ -105,6 +111,25 @@ struct LoginView: View {
                 }
             }
             .padding()
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        isEmailFocused = false
+                        scannedCode = nil
+                        showScanner = true
+                    } label: {
+                        if session.isLoading {
+                            ProgressView()
+                                .accessibilityLabel("Anmeldung wird vorbereitet")
+                        } else {
+                            Label("Mit QR-Code einrichten", systemImage: "qrcode.viewfinder")
+                                .labelStyle(.iconOnly)
+                        }
+                    }
+                    .disabled(session.isLoading)
+                    .accessibilityIdentifier("loginQRCodeButton")
+                }
+            }
             .task {
                 await session.loadMobileConfig()
             }
@@ -113,6 +138,47 @@ struct LoginView: View {
                     LocalConnectionSettingsView()
                 }
             }
+            .sheet(isPresented: $showScanner, onDismiss: configureFromScannedCode) {
+                NavigationStack {
+                    CodeScannerView(qrOnly: true) { code in
+                        scannedCode = code
+                        showScanner = false
+                    }
+                    .ignoresSafeArea(edges: .bottom)
+                    .navigationTitle("Anmeldung per QR-Code")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Abbrechen") {
+                                scannedCode = nil
+                                showScanner = false
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func configureFromScannedCode() {
+        guard let code = scannedCode else { return }
+        scannedCode = nil
+
+        do {
+            let configuration = try LoginSetupConfiguration(code: code)
+            Task {
+                guard await session.configureLogin(using: configuration) else { return }
+                email = ""
+                password = ""
+                switch configuration.loginType {
+                case .microsoft:
+                    await session.loginWithMicrosoft()
+                case .password:
+                    isEmailFocused = true
+                }
+            }
+        } catch {
+            session.errorMessage = error.localizedDescription
         }
     }
 }

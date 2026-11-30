@@ -426,7 +426,7 @@
 				INFOPLIST_FILE = WattNu/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "MachMa!";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSCameraUsageDescription = "MachMa! nutzt die Kamera, um zum Beispiel Schäden als Foto zum Auftrag oder Prüfpunkt auf den eingerichteten Server hochzuladen und QR- oder Barcodes für die Artikelsuche zu scannen.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "MachMa! nutzt die Kamera, um zum Beispiel Schäden als Foto zum Auftrag oder Prüfpunkt auf den eingerichteten Server hochzuladen und QR-Codes für die Anmeldung sowie QR- oder Barcodes für die Artikelsuche zu scannen.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "MachMa! verwendet deinen Standort, um die Entfernung zu deinen Aufträgen anzuzeigen und sie nach Nähe zu sortieren, damit du beispielsweise den nächstgelegenen Einsatzort findest.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "MachMa! lädt die von dir ausgewählten Fotos, beispielsweise von Schäden oder Prüfergebnissen, auf den eingerichteten Server hoch und ordnet sie dem jeweiligen Auftrag oder Prüfpunkt zu.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -466,7 +466,7 @@
 				INFOPLIST_FILE = WattNu/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "MachMa!";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSCameraUsageDescription = "MachMa! nutzt die Kamera, um zum Beispiel Schäden als Foto zum Auftrag oder Prüfpunkt auf den eingerichteten Server hochzuladen und QR- oder Barcodes für die Artikelsuche zu scannen.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "MachMa! nutzt die Kamera, um zum Beispiel Schäden als Foto zum Auftrag oder Prüfpunkt auf den eingerichteten Server hochzuladen und QR-Codes für die Anmeldung sowie QR- oder Barcodes für die Artikelsuche zu scannen.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "MachMa! verwendet deinen Standort, um die Entfernung zu deinen Aufträgen anzuzeigen und sie nach Nähe zu sortieren, damit du beispielsweise den nächstgelegenen Einsatzort findest.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "MachMa! lädt die von dir ausgewählten Fotos, beispielsweise von Schäden oder Prüfergebnissen, auf den eingerichteten Server hoch und ordnet sie dem jeweiligen Auftrag oder Prüfpunkt zu.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
