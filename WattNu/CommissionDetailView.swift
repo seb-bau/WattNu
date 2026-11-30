@@ -120,10 +120,12 @@ struct CommissionDetailView: View {
                             )
                         } else {
                             ContentUnavailableView(
-                                "Übertragung ausstehend",
-                                systemImage: "clock.arrow.circlepath",
+                                commission.localStatus == "canceled" ? "Auftrag storniert" : "Übertragung ausstehend",
+                                systemImage: commission.localStatus == "canceled" ? "xmark.circle" : "clock.arrow.circlepath",
                                 description: Text(
-                                    "Material kann erst nach der Wowiport-Bestätigung gebucht werden."
+                                    commission.localStatus == "canceled"
+                                    ? "Für stornierte Aufträge kann kein Material mehr gebucht werden."
+                                    : "Material kann erst nach der Wowiport-Bestätigung gebucht werden."
                                 )
                             )
                         }
@@ -135,16 +137,19 @@ struct CommissionDetailView: View {
                             )
                         } else {
                             ContentUnavailableView(
-                                "Übertragung ausstehend",
-                                systemImage: "clock.arrow.circlepath",
+                                commission.localStatus == "canceled" ? "Auftrag storniert" : "Übertragung ausstehend",
+                                systemImage: commission.localStatus == "canceled" ? "xmark.circle" : "clock.arrow.circlepath",
                                 description: Text(
-                                    "Zeiten können erst nach der Wowiport-Bestätigung erfasst werden."
+                                    commission.localStatus == "canceled"
+                                    ? "Für stornierte Aufträge können keine neuen Zeiten mehr erfasst werden."
+                                    : "Zeiten können erst nach der Wowiport-Bestätigung erfasst werden."
                                 )
                             )
                         }
                     case .infos:
                         ProcessInfoView(
-                            commissionId: commission.id
+                            commissionId: commission.id,
+                            canSend: commission.canEditValue
                         )
                     case .history:
                         CommissionHistoryView(

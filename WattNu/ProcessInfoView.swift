@@ -210,6 +210,7 @@ struct ProcessInfoView: View {
     private var scenePhase
 
     let commissionId: Int
+    let canSend: Bool
 
     @ObservedObject private var store =
         ProcessInfoStore.shared
@@ -348,6 +349,14 @@ struct ProcessInfoView: View {
             }
             .padding()
             .background(.bar)
+            .disabled(!canSend)
+            if !canSend {
+                Text("Dieser Auftrag ist schreibgeschützt. Vorhandene Zusatzinfos können weiterhin gelesen werden.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal)
+                    .padding(.bottom, 8)
+            }
         }
         .refreshForCommissionChanges {
             await loadMessages(showLoading: false, refresh: false)
@@ -486,7 +495,7 @@ struct ProcessInfoView: View {
                 in: .whitespacesAndNewlines
             )
 
-        guard !body.isEmpty else {
+        guard canSend, !isSending, !body.isEmpty else {
             return
         }
 

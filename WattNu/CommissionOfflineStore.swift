@@ -1227,7 +1227,7 @@ private extension CommissionOfflineStore {
             } else {
                 snapshot.preparation.removeAll { $0 == resource.key }
             }
-            snapshot.preparationErrors[resource.key] = nil
+            clearPreparationError(resource.key)
         }
         snapshot.resources = try CommissionOfflineJSON.overlay(snapshot.resources, operations: [acknowledged])
         if let product = payload["inventory_item"] as? [String: Any] {
