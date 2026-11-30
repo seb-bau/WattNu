@@ -5,7 +5,11 @@ struct AppSettingsView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var localSettings: LocalAppSettings
     @EnvironmentObject private var pushNotifications: PushNotificationManager
+    @ObservedObject private var processInfos = ProcessInfoStore.shared
     @State private var isRefreshingBackendSettings = false
+    @State private var isReadAllConfirmationPresented = false
+    @State private var readAllMessage: String?
+    @State private var readAllError: String?
 
     var body: some View {
         NavigationStack {
@@ -53,6 +57,22 @@ struct AppSettingsView: View {
                         Text(message)
                             .font(.footnote)
                             .foregroundStyle(.red)
+                    }
+
+                    DetailRowView(title: "Ungelesene Zusatzinfos", value: String(processInfos.unreadTotal))
+                    Button("Alle Zusatzinfos als gelesen markieren") {
+                        isReadAllConfirmationPresented = true
+                    }
+                    .disabled(processInfos.isMarkingAllRead)
+
+                    if processInfos.isMarkingAllRead {
+                        ProgressView("Lesestatus wird übertragen …")
+                    }
+                    if let readAllMessage {
+                        Text(readAllMessage).font(.footnote)
+                    }
+                    if let readAllError {
+                        Text(readAllError).font(.footnote).foregroundStyle(.red)
                     }
                 } header: {
                     Text("Mitteilungen")
@@ -187,9 +207,38 @@ struct AppSettingsView: View {
                 }
             }
             .navigationTitle("Einstellungen")
+            .confirmationDialog("Alle Zusatzinfos als gelesen markieren?", isPresented: $isReadAllConfirmationPresented, titleVisibility: .visible) {
+                Button("Als gelesen markieren", role: .destructive) {
+                    Task { await markAllProcessInfosRead() }
+                }
+                Button("Abbrechen", role: .cancel) {}
+            } message: {
+                Text("Alle bisherigen Zusatzinfos zu Ihren Aufträgen gelten anschließend auf allen Geräten als gelesen. Neue Zusatzinfos werden weiterhin angezeigt. Eine Verbindung zum Server ist erforderlich.")
+            }
             .task {
                 await session.loadPushPreferences()
                 await session.loadAppointmentPreferences()
+                await processInfos.refresh(apiClient: session.apiClient)
+            }
+        }
+    }
+
+    private func markAllProcessInfosRead() async {
+        readAllMessage = nil
+        readAllError = nil
+        do {
+            let response = try await processInfos.markAllRead(apiClient: session.apiClient)
+            readAllMessage = response.summary.total == 0
+                ? "Alle bisherigen Zusatzinfos wurden als gelesen markiert."
+                : "Der Lesestatus wurde gespeichert. Inzwischen sind weitere Zusatzinfos eingegangen."
+            do {
+                try session.commissionStore.applyReadConfirmations(response.readItems)
+            } catch {
+                readAllError = "Der Lesestatus ist auf dem Server gespeichert. Der lokale Stand konnte nicht aktualisiert werden: \(error.localizedDescription)"
+            }
+        } catch {
+            if !error.isRequestCancellation {
+                readAllError = "Der Lesestatus konnte nicht zurückgesetzt werden. Bitte mit einer Verbindung zum Server erneut versuchen. \(error.localizedDescription)"
             }
         }
     }

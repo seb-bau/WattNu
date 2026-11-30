@@ -108,6 +108,8 @@ struct CommissionOfflineSnapshot: Codable {
     var media: [String: String] = [:]
     var preparation: [String] = []
     var preparationErrors: [String: String] = [:]
+    var preparationErrorDates: [String: Date]?
+    var suspendedPreparationKeys: Set<String>?
     var lastOperations: [String: String] = [:]
     var idMappings: [String: Int] = [:]
     var unavailableCommissionIDs: Set<Int>?
@@ -122,6 +124,8 @@ struct SynchronizationPreparationIssue: Identifiable {
     let title: String
     let messages: [String]
     let paths: [String]
+    let entityID: Int?
+    let createdAt: Date?
 }
 
 enum CommissionOfflineJSON {
@@ -170,6 +174,32 @@ enum CommissionOfflineJSON {
         return parts
     }
 
+    static func readInfoSummary(requested: [[String: Any]], messages: [[String: Any]], resources: [String: CommissionOfflineResource], total: Int, counts: [Int: Int]) throws -> [String: Any] {
+        let read = messages.filter { message in
+            message["is_unread"] as? Bool == true && requested.contains {
+                $0["id"] as? String == message["id"] as? String && $0["version"] as? Int == message["version"] as? Int
+            }
+        }
+        var readByCommission: [Int: Int] = [:]
+        for resource in resources.values where resource.path.hasSuffix("/infos") {
+            let parts = resource.path.split(separator: "/")
+            guard parts.count == 4, let id = Int(parts[2]) else { continue }
+            let items = try object(resource.data)["items"] as? [[String: Any]] ?? []
+            let count = items.filter { item in
+                item["is_unread"] as? Bool == true && read.contains {
+                    $0["id"] as? String == item["id"] as? String && $0["version"] as? Int == item["version"] as? Int
+                }
+            }.count
+            readByCommission[id] = max(readByCommission[id] ?? 0, count)
+        }
+        var remaining = counts
+        for (id, count) in readByCommission { remaining[id] = max(0, (remaining[id] ?? count) - count) }
+        return [
+            "total": max(0, total - read.count),
+            "by_commission": Dictionary(uniqueKeysWithValues: remaining.map { (String($0.key), $0.value) }),
+        ]
+    }
+
     static func overlay(_ resources: [String: CommissionOfflineResource], operations: [CommissionOfflineOperation]) throws -> [String: CommissionOfflineResource] {
         guard !operations.isEmpty else { return resources }
         var result = resources
@@ -182,7 +212,9 @@ enum CommissionOfflineJSON {
             let parent = operation.commissionID.map { "/api/commissions/\($0)" }
             let isCommission = operation.path == "/api/commissions/simple" || ["start", "reject", "complete", "accepted"].contains(parts.last ?? "")
             let paths: Set<String>
-            if isCommission, item != nil {
+            if operation.path.hasSuffix("/infos/read") {
+                paths = Set(resources.values.filter { $0.path.hasSuffix("/infos") }.map(\.path))
+            } else if isCommission, item != nil {
                 paths = Set(["/api/commissions", "/api/commissions/\(operation.localID)"] + (parent.map { [$0] } ?? []))
             } else if let parent, parts.count >= 4 {
                 paths = [parent + "/" + parts[3]]
@@ -199,9 +231,9 @@ enum CommissionOfflineJSON {
                     } else if resource.path == parent || resource.path == "/api/commissions/\(operation.localID)" {
                         payload["item"] = item
                     }
-                } else if let parent, resource.path.hasPrefix(parent + "/"), parts.count >= 4 {
+                } else if let parent, parts.count >= 4, resource.path.hasPrefix(parent + "/") || operation.path.hasSuffix("/infos/read") {
                     let section = parts[3]
-                    if resource.path == parent + "/" + section {
+                    if resource.path == parent + "/" + section || (section == "infos" && operation.path.hasSuffix("/read") && resource.path.hasSuffix("/infos")) {
                         var items = payload["items"] as? [[String: Any]] ?? []
                         let targetID = parts.count > 4 ? Int(parts[4]) : operation.localID
                         if section == "infos", operation.path.hasSuffix("/read") {

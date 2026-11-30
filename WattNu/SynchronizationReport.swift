@@ -43,8 +43,8 @@ struct SynchronizationReportEntry: Encodable {
     init(issue: SynchronizationPreparationIssue) {
         module = "commissions"
         title = issue.title
-        entityID = nil
-        createdAt = nil
+        entityID = issue.entityID
+        createdAt = issue.createdAt?.ISO8601Format()
         error = Self.errorSummary(issue.messages.joined(separator: " · "))
         errorCode = nil
     }
@@ -115,15 +115,22 @@ final class SynchronizationReporter {
         let key = "synchronizationReport." + SHA256.hash(data: account).map { String(format: "%02x", $0) }.joined()
         let attemptKey = key + ".lastAttempt"
         let unresolvedKey = key + ".unresolved"
+        let signatureKey = key + ".signature"
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let encoded = try? encoder.encode(report) else { return }
+        let signature = SHA256.hash(data: encoded).map { String(format: "%02x", $0) }.joined()
 
         guard !Task.isCancelled, !pendingReports.contains(key),
               !report.entries.isEmpty || defaults.bool(forKey: unresolvedKey) else { return }
-        if let lastAttempt = defaults.object(forKey: attemptKey) as? Date,
+        if !report.entries.isEmpty, defaults.string(forKey: signatureKey) == signature,
+           let lastAttempt = defaults.object(forKey: attemptKey) as? Date,
            (0..<(30 * 60)).contains(now.timeIntervalSince(lastAttempt)) { return }
 
         pendingReports.insert(key)
         defer { pendingReports.remove(key) }
         defaults.set(now, forKey: attemptKey)
+        defaults.set(signature, forKey: signatureKey)
         if !report.entries.isEmpty { defaults.set(true, forKey: unresolvedKey) }
 
         do {

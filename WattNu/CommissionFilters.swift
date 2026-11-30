@@ -128,6 +128,7 @@ enum CommissionStatusFilter: String, CaseIterable, Identifiable {
     case completionReview = "completion_review"
     case tenantChargeReview = "tenant_charge_review"
     case done
+    case canceled
 
     var id: String {
         rawValue
@@ -155,6 +156,8 @@ enum CommissionStatusFilter: String, CaseIterable, Identifiable {
             return "Mieterbelastung"
         case .done:
             return "Abgeschlossen"
+        case .canceled:
+            return "Storniert"
         }
     }
 
