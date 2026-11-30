@@ -1047,6 +1047,29 @@ struct CommissionPreparationTests {
         #expect(store.snapshot.preparation.isEmpty)
     }
 
+    @Test func cancellingAHeldReadPreventsItsLateResponseFromBeingDelivered() async throws {
+        let date = "2026-11-01"
+        let key = "/api/my-time?date=" + date
+        let fixture = try fixture(dates: [date], cached: true, queued: false)
+        defer { fixture.close() }
+        fixture.scenario.hold(key)
+        let client = apiClient(fixture)
+        let requestedDate = try #require(Formatters.appointmentDate(from: date))
+        let task = Task { try await client.fetchMyTime(date: requestedDate, refresh: true) }
+        defer { task.cancel(); fixture.scenario.release(key) }
+        try await waitUntil { fixture.scenario.hasHeldResponse(key) }
+        task.cancel()
+        do {
+            _ = try await task.value
+            Issue.record("Die abgebrochene Abfrage darf keine Antwort mehr liefern.")
+        } catch {
+            #expect(error.isRequestCancellation)
+        }
+        fixture.scenario.release(key)
+        #expect(fixture.store.preparationMessage.isEmpty)
+        #expect(fixture.store.snapshot.preparationErrors.isEmpty)
+    }
+
     @Test func cancelledDeliveryIssueReadDoesNotSetAMessage() async throws {
         let fixture = try fixture(dates: [])
         defer { fixture.close() }
@@ -1466,6 +1489,10 @@ private final class PreparationRegistry: @unchecked Sendable {
 }
 
 private final class PreparationURLProtocol: URLProtocol, @unchecked Sendable {
+    private let deliveryLock = NSRecursiveLock()
+    private var stopped = false
+    private var delivered = false
+
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
@@ -1473,7 +1500,7 @@ private final class PreparationURLProtocol: URLProtocol, @unchecked Sendable {
         guard let url = request.url,
               let authorization = request.value(forHTTPHeaderField: "Authorization"),
               let scenario = PreparationRegistry.shared.scenario(for: String(authorization.dropFirst("Bearer ".count))) else {
-            client?.urlProtocol(self, didFailWithError: URLError(.userAuthenticationRequired))
+            deliver(.failure(.userAuthenticationRequired))
             return
         }
         let reply = scenario.reply(to: url)
@@ -1481,17 +1508,26 @@ private final class PreparationURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     func deliver(_ reply: PreparationReply) {
-        guard let url = request.url else { return }
+        deliveryLock.lock()
+        defer { deliveryLock.unlock() }
+        guard !stopped, !delivered, let url = request.url else { return }
+        delivered = true
         switch reply {
         case .failure(let code):
             client?.urlProtocol(self, didFailWithError: URLError(code))
         case .response(let status, let data):
             let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            guard !stopped else { return }
             client?.urlProtocol(self, didLoad: data)
+            guard !stopped else { return }
             client?.urlProtocolDidFinishLoading(self)
         }
     }
 
-    override func stopLoading() {}
+    override func stopLoading() {
+        deliveryLock.lock()
+        stopped = true
+        deliveryLock.unlock()
+    }
 }
