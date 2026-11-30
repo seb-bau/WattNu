@@ -399,13 +399,7 @@ struct AppointmentProposalComposerView: View {
                 if let selectedContact,
                    let email = selectedContact.email {
                     recipientEmail = email
-                    recipientName = (
-                        selectedContact.name
-                        ?? commission.tenantName
-                        ?? ""
-                    )
-                } else if recipientName.isEmpty {
-                    recipientName = commission.tenantName ?? ""
+                    recipientName = selectedContact.name ?? ""
                 }
             }
 

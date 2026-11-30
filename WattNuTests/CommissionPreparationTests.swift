@@ -735,6 +735,24 @@ struct CommissionPreparationTests {
         #expect(refreshed.title == "Aktueller Auftrag")
     }
 
+    @Test func contactSelectionReplacesEvenARecentCachedFormerTenantWithTheCurrentServerResult() async throws {
+        let path = "/api/commissions/10/contacts"
+        let formerContact: [String: Any] = ["person_id": 50, "name": "Ausgeschiedener Vertragspartner", "email": "former@example.invalid", "additional_numbers": [String]()]
+        let resource = CommissionOfflineResource(path: path, query: [], data: try CommissionOfflineJSON.data(["contact_items": [formerContact]]), fetchedAt: Date())
+        let fixture = try fixture(dates: [], resources: [resource])
+        defer { fixture.close() }
+        let client = apiClient(fixture)
+        let refreshPath = "/api/mobile/offline-data"
+        fixture.scenario.setReplies([.response(200, try resourceResponse(path: path, payload: ["contact_items": []]))], for: refreshPath)
+
+        let contacts = try await client.fetchCommissionContacts(commissionId: 10)
+
+        #expect(contacts.isEmpty)
+        let cached = try await client.fetchCommissionContacts(commissionId: 10, refresh: false)
+        #expect(cached.isEmpty)
+        #expect(fixture.scenario.count(refreshPath) == 1)
+    }
+
     private func sectionIDs(client: APIClient, section: String, refresh: Bool) async throws -> [Int] {
         switch section {
         case "materials": return try await client.fetchMaterials(commissionId: 10, refresh: refresh).map(\.id)
