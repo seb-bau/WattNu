@@ -743,6 +743,28 @@ struct CommissionPreparationTests {
         #expect(fixture.store.snapshot.operations.count == 2)
     }
 
+    @Test func readingAnInfoSharedByTwoOrdersCountsTheMessageOnlyOnceAndKeepsOtherInfosUnread() throws {
+        let shared = processInfo("shared", body: "Gleicher Vorgang", isUnread: true)
+        let other = processInfo("other", body: "Anderer Vorgang", isUnread: true)
+        let resources = try Dictionary(uniqueKeysWithValues: [(10, shared), (20, shared), (30, other)].map { id, message in
+            let path = "/api/commissions/\(id)/infos"
+            return (path, CommissionOfflineResource(path: path, query: [], data: try CommissionOfflineJSON.data(["items": [message]]), fetchedAt: Date()))
+        })
+        let requested: [[String: Any]] = [["id": "shared", "version": 1]]
+        let summary = try CommissionOfflineJSON.readInfoSummary(requested: requested, messages: [shared], resources: resources, total: 2, counts: [10: 1, 20: 1, 30: 1])
+        #expect(summary["total"] as? Int == 1)
+        #expect(summary["by_commission"] as? [String: Int] == ["10": 0, "20": 0, "30": 1])
+        let operation = CommissionOfflineOperation(path: "/api/commissions/10/infos/read", method: "POST", body: try CommissionOfflineJSON.data(["items": requested]), contentType: "application/json", bodyFilename: nil, localResponse: try CommissionOfflineJSON.data(summary), localID: -1, createdAt: Date())
+        let updated = try CommissionOfflineJSON.overlay(resources, operations: [operation])
+        for id in [10, 20] {
+            let resource = try #require(updated["/api/commissions/\(id)/infos"])
+            let messages = try #require(CommissionOfflineJSON.object(resource.data)["items"] as? [[String: Any]])
+            #expect(messages.first?["is_unread"] as? Bool == false)
+        }
+        let untouched = try #require(updated["/api/commissions/30/infos"])
+        #expect(try (CommissionOfflineJSON.object(untouched.data)["items"] as? [[String: Any]])?.first?["is_unread"] as? Bool == true)
+    }
+
     @Test func processInfoRefreshFallsBackToCacheAndPendingMessagesOffline() async throws {
         let message = processInfo("office", body: "Offline verfügbar", isUnread: false)
         let fixture = try fixture(dates: [], infos: [message])

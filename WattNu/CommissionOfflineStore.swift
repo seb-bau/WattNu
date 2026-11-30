@@ -842,14 +842,10 @@ private extension CommissionOfflineStore {
                 if path.hasSuffix("/read") {
                     let requested = fields["items"] as? [[String: Any]] ?? []
                     let messages = source["items"] as? [[String: Any]] ?? []
-                    let readCount = messages.filter { message in
-                        message["is_unread"] as? Bool == true && requested.contains {
-                            $0["id"] as? String == message["id"] as? String && $0["version"] as? Int == message["version"] as? Int
-                        }
-                    }.count
-                    var counts = ProcessInfoStore.shared.unreadByCommission
-                    if let parentID { counts[parentID] = max(0, (counts[parentID] ?? readCount) - readCount) }
-                    result = ["total": max(counts.values.reduce(0, +), ProcessInfoStore.shared.unreadTotal - readCount), "by_commission": Dictionary(uniqueKeysWithValues: counts.map { (String($0.key), $0.value) })]
+                    result = try CommissionOfflineJSON.readInfoSummary(
+                        requested: requested, messages: messages, resources: resources,
+                        total: ProcessInfoStore.shared.unreadTotal, counts: ProcessInfoStore.shared.unreadByCommission
+                    )
                 }
                 else {
                     item = ["id": fields["request_id"] ?? UUID().uuidString, "process_erp_id": 0, "body": fields["body"] ?? "", "author_name": user.displayName, "direction": "craftsman", "created_at": createdAt.ISO8601Format(), "version": 1, "state": "pending", "mail_state": "not_required", "is_unread": false]
