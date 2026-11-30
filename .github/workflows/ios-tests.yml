@@ -44,5 +44,25 @@ jobs:
         if: always()
         run: |
           if [ -d "$RUNNER_TEMP/OfflineTests.xcresult" ]; then
-            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/OfflineTests.xcresult"
+            python3 - "$RUNNER_TEMP/OfflineTests.xcresult" <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          result_path = sys.argv[1]
+          summary = subprocess.check_output(["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", result_path], text=True)
+          print(summary, flush=True)
+          failures = json.loads(summary).get("testFailures", [])
+          identifiers = {item.get("testIdentifierURL") or item.get("testIdentifierString") for item in failures}
+          for identifier in sorted(value for value in identifiers if value):
+              details = subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "test-details", "--path", result_path, "--test-id", identifier], capture_output=True, text=True)
+              print(details.stdout[-60000:], flush=True)
+              if details.returncode:
+                  print(details.stderr[-4000:], flush=True)
+          if any("crashed" in item.get("failureText", "").lower() for item in failures):
+              console = subprocess.run(["xcrun", "xcresulttool", "get", "log", "--path", result_path, "--type", "console"], capture_output=True, text=True)
+              print(console.stdout[-60000:], flush=True)
+              if console.returncode:
+                  print(console.stderr[-4000:], flush=True)
+          PY
           fi
