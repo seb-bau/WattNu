@@ -149,7 +149,8 @@ struct CommissionDetailView: View {
                     case .infos:
                         ProcessInfoView(
                             commissionId: commission.id,
-                            canSend: commission.canEditValue
+                            canSend: commission.canEditValue,
+                            canMarkRead: commission.assignedUser?.id == session.user?.id
                         )
                     case .history:
                         CommissionHistoryView(

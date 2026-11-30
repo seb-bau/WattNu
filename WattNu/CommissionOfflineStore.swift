@@ -77,9 +77,18 @@ final class CommissionOfflineStore: ObservableObject {
                         snapshot.operations[index].retryAfter = nil
                     }
                 }
-                for id in unavailableIDs { try invalidateCommission(id) }
-                try persist()
-            } else { revision += 1 }
+            }
+            for id in unavailableIDs { try invalidateCommission(id) }
+            for index in snapshot.operations.indices {
+                let operation = snapshot.operations[index]
+                if operation.path.hasSuffix("/infos/read"), operation.errorCode != "operation_reused" {
+                    snapshot.operations[index].blocked = false
+                    snapshot.operations[index].error = nil
+                    snapshot.operations[index].errorDetails = nil
+                    snapshot.operations[index].retryAfter = nil
+                }
+            }
+            try persist()
         }
         if transport?.accessToken != token { authenticationRetryAfter = nil }
         self.user = user
@@ -1129,7 +1138,16 @@ private extension CommissionOfflineStore {
                     try invalidateCommission(commissionID)
                     try persist()
                     return
-                } catch { message = error.localizedDescription }
+                } catch {
+                    message = error.localizedDescription
+                    return
+                }
+            }
+            if operation.path.hasSuffix("/infos/read"), [403, 404, 410].contains(status) {
+                snapshot.operations.remove(at: index)
+                try? persist()
+                if let id = operation.commissionID { refreshInBackground("/api/commissions/\(id)", query: []) }
+                return
             }
             if code == "dependency_pending", let predecessor = operation.predecessorID,
                !snapshot.operations.contains(where: { $0.id == predecessor }) {

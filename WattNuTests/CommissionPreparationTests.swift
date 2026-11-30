@@ -8,10 +8,11 @@ struct CommissionPreparationTests {
     private let baseURL = URL(string: "https://preparation.example.invalid")!
     private let user = AppUser(id: 1, email: "one@example.invalid", displayName: "One", craftsmanErpId: nil, isAdmin: false, isForeman: false)
 
-    private func fixture(dates: [String], cached: Bool = false, queued: Bool = true, oldErrors: Bool = false, infos: [[String: Any]]? = nil, resources: [CommissionOfflineResource] = [], preparationErrors: [String: String] = [:]) throws -> PreparationFixture {
+    private func fixture(dates: [String], cached: Bool = false, queued: Bool = true, oldErrors: Bool = false, infos: [[String: Any]]? = nil, resources: [CommissionOfflineResource] = [], preparationErrors: [String: String] = [:], operations: [CommissionOfflineOperation] = []) throws -> PreparationFixture {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         var snapshot = CommissionOfflineSnapshot()
         snapshot.preparationErrors = preparationErrors
+        snapshot.operations = operations
         let userData = try CommissionOfflineJSON.object(JSONEncoder().encode(user))
         let parent = "/api/commissions/10"
         snapshot.resources[parent] = CommissionOfflineResource(path: parent, query: [], data: try CommissionOfflineJSON.data(["item": ["id": 10, "local_status": "in_progress", "assigned_user": userData, "can_edit": true, "is_actionable": true, "positions": []]]), fetchedAt: Date())
@@ -741,6 +742,27 @@ struct CommissionPreparationTests {
         #expect(refreshed.items.first(where: { $0.id == "office" })?.isUnread == false)
         #expect(refreshed.items.first(where: { $0.id == pending.id })?.body == "Noch nicht übertragen")
         #expect(fixture.store.snapshot.operations.count == 2)
+    }
+
+    @Test func oldDeniedReadReceiptsRecoverWithoutDiscardingAnUnsentBooking() async throws {
+        var read = CommissionOfflineOperation(path: "/api/commissions/10/infos/read", method: "POST", body: try CommissionOfflineJSON.data(["items": [["id": "office", "version": 1]]]), contentType: "application/json", bodyFilename: nil, localResponse: try CommissionOfflineJSON.data(["total": 0, "by_commission": [:]]), localID: -1, createdAt: Date())
+        read.blocked = true
+        read.error = "Zugriff verweigert"
+        read.errorDetails = try CommissionOfflineJSON.data(["code": "rejected"])
+        read.scopedDependencies = true
+        var booking = CommissionOfflineOperation(path: "/api/commissions/10/time", method: "POST", body: try CommissionOfflineJSON.data(["minutes": 60]), contentType: "application/json", bodyFilename: nil, localResponse: try CommissionOfflineJSON.data(["item": ["id": -2, "minutes": 60]]), localID: -2, createdAt: Date())
+        booking.blocked = true
+        booking.error = "Zeitbuchung benötigt Prüfung"
+        let fixture = try fixture(dates: [], operations: [read, booking])
+        defer { fixture.close() }
+        #expect(fixture.store.snapshot.operations.first?.blocked == false)
+        fixture.scenario.setReplies([.response(403, try CommissionOfflineJSON.data(["code": "rejected", "message": "Der Auftrag gehört einem Kollegen."]))], for: "/api/mobile/offline-operations")
+        fixture.store.setActive(true)
+        try await waitUntil { fixture.store.snapshot.operations.count == 1 }
+        #expect(fixture.store.snapshot.operations.first?.id == booking.id)
+        #expect(fixture.store.snapshot.operations.first?.body == booking.body)
+        #expect(fixture.store.snapshot.operations.first?.error == booking.error)
+        #expect(fixture.store.snapshot.operations.first?.blocked == true)
     }
 
     @Test func readingAnInfoSharedByTwoOrdersCountsTheMessageOnlyOnceAndKeepsOtherInfosUnread() throws {

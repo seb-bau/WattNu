@@ -211,6 +211,7 @@ struct ProcessInfoView: View {
 
     let commissionId: Int
     let canSend: Bool
+    let canMarkRead: Bool
 
     @ObservedObject private var store =
         ProcessInfoStore.shared
@@ -428,7 +429,7 @@ struct ProcessInfoView: View {
     }
     
     private func markVisibleMessagesRead() async {
-        guard scenePhase == .active, !isMarkingRead else {
+        guard canMarkRead, scenePhase == .active, !isMarkingRead else {
             return
         }
 
