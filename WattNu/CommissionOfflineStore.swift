@@ -507,7 +507,13 @@ final class CommissionOfflineStore: ObservableObject {
         let ordinary = resources.filter { !["/api/my-time", "/api/mobile/config"].contains($0.path) && !isUnavailable($0.path) }
         if !ordinary.isEmpty {
             let requestData = try CommissionOfflineJSON.data(["resources": ordinary.map { resource -> [String: Any] in ["path": resource.path, "query": resource.query.map { ["name": $0.name, "value": $0.value] }] }])
-            let data = try await transport.commissionRemoteData(path: "/api/mobile/offline-data", method: "POST", body: requestData)
+            let data: Data
+            do {
+                data = try await transport.commissionRemoteData(path: "/api/mobile/offline-data", method: "POST", body: requestData)
+            } catch {
+                guard generation == expected, dataEpoch == epoch, !Task.isCancelled else { throw CancellationError() }
+                throw error
+            }
             guard generation == expected, dataEpoch == epoch, !Task.isCancelled else { throw CancellationError() }
             let payload = try CommissionOfflineJSON.object(data)
             let responses = payload["items"] as? [[String: Any]] ?? []
@@ -574,7 +580,13 @@ final class CommissionOfflineStore: ObservableObject {
             epoch = dataEpoch
         }
         for resource in resources where ["/api/my-time", "/api/mobile/config"].contains(resource.path) {
-            let data = try await transport.commissionRemoteData(path: resource.path, query: resource.query.map { URLQueryItem(name: $0.name, value: $0.value) })
+            let data: Data
+            do {
+                data = try await transport.commissionRemoteData(path: resource.path, query: resource.query.map { URLQueryItem(name: $0.name, value: $0.value) })
+            } catch {
+                guard generation == expected, dataEpoch == epoch, !Task.isCancelled else { throw CancellationError() }
+                throw error
+            }
             guard generation == expected, dataEpoch == epoch, !Task.isCancelled else { throw CancellationError() }
             if let current = snapshot.resources[resource.key], current.requestDate > requestedAt { continue }
             snapshot.resources[resource.key] = CommissionOfflineResource(path: resource.path, query: resource.query, data: data, fetchedAt: Date(), requestStartedAt: requestedAt)
@@ -1265,6 +1277,7 @@ private extension CommissionOfflineStore {
         snapshot.lastSynchronizedAt = Date()
         dataEpoch += 1
         do { try persist() } catch { snapshot = previous; throw error }
+        preparationMessage = ""
         if let file = operation.bodyFilename, let rootURL { try? FileManager.default.removeItem(at: rootURL.appendingPathComponent(file)) }
         if let parent = operation.commissionID ?? ((payload["item"] as? [String: Any])?["id"] as? Int), operation.path == "/api/commissions/simple" || operation.commissionID != nil {
             for suffix in ["", "/time", "/materials", "/photos", "/appointments", "/infos"] {

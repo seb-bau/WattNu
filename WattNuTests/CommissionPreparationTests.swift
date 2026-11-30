@@ -1,3 +1,4 @@
+import Combine
 import CryptoKit
 import Foundation
 import Testing
@@ -8,7 +9,7 @@ struct CommissionPreparationTests {
     private let baseURL = URL(string: "https://preparation.example.invalid")!
     private let user = AppUser(id: 1, email: "one@example.invalid", displayName: "One", craftsmanErpId: nil, isAdmin: false, isForeman: false)
 
-    private func fixture(dates: [String], cached: Bool = false, queued: Bool = true, oldErrors: Bool = false, infos: [[String: Any]]? = nil, resources: [CommissionOfflineResource] = [], preparationErrors: [String: String] = [:], operations: [CommissionOfflineOperation] = []) throws -> PreparationFixture {
+    private func fixture(dates: [String], cached: Bool = false, queued: Bool = true, oldErrors: Bool = false, infos: [[String: Any]]? = nil, resources: [CommissionOfflineResource] = [], preparationErrors: [String: String] = [:], operations: [CommissionOfflineOperation] = [], preparation: [String]? = nil) throws -> PreparationFixture {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         var snapshot = CommissionOfflineSnapshot()
         snapshot.preparationErrors = preparationErrors
@@ -30,6 +31,7 @@ struct CommissionPreparationTests {
             if queued { snapshot.preparation.append(key) }
             if oldErrors { snapshot.preparationErrors[key] = "Vorheriger Verbindungsfehler" }
         }
+        if let preparation { snapshot.preparation = preparation }
         let account = SHA256.hash(data: Data("\(baseURL.absoluteString)|1".utf8)).map { String(format: "%02x", $0) }.joined()
         let root = directory.appendingPathComponent(account)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -1234,6 +1236,78 @@ struct CommissionPreparationTests {
         }
     }
 
+    private func timeReceipt(_ operation: CommissionOfflineOperation, date: String) throws -> [String: Any] {
+        let userData = try CommissionOfflineJSON.object(JSONEncoder().encode(user))
+        let item: [String: Any] = ["id": 200, "commission_id": 10, "user": userData, "minutes": 60, "service_date": date, "deviation_minutes": 0, "deviation_percent": 0, "review_status": "ok"]
+        let day: [String: Any] = ["date": date, "recorded_minutes": 60, "status": "complete", "items": [["id": 200, "minutes": 60, "service_date": date, "is_free_time": false]]]
+        return ["id": operation.id, "payload": ["item": item], "my_time": [date: day], "references": [:]]
+    }
+
+    private func confirmTime(_ fixture: PreparationFixture, date: String) async throws {
+        _ = try await fixture.store.execute(path: "/api/commissions/10/time", method: "POST", body: CommissionOfflineJSON.data(["minutes": 60, "service_date": date]), contentType: "application/json", accept: "application/json")
+        let operation = try #require(fixture.store.snapshot.operations.first)
+        let receipt = try CommissionOfflineJSON.data(timeReceipt(operation, date: date))
+        fixture.scenario.setReplies([.response(200, receipt)], for: "/api/mobile/offline-operations")
+        fixture.store.setActive(true)
+        try await waitUntil { fixture.store.snapshot.operations.isEmpty }
+        fixture.store.setActive(false)
+    }
+
+    @Test func aConfirmedBookingClearsTheConnectionWarningAfterPreparationFailed() async throws {
+        let date = "2026-11-01"
+        let key = "/api/my-time?date=" + date
+        let fixture = try fixture(dates: [date], cached: true)
+        defer { fixture.close() }
+        fixture.scenario.setReplies([.failure(.notConnectedToInternet)], for: key)
+        fixture.store.setActive(true)
+        try await waitUntil { !fixture.store.preparationMessage.isEmpty }
+        fixture.store.setActive(false)
+        try await confirmTime(fixture, date: date)
+        #expect(fixture.store.preparationMessage.isEmpty)
+        #expect(fixture.store.snapshot.preparation.isEmpty)
+        #expect(fixture.store.snapshot.operations.isEmpty)
+    }
+
+    @Test(arguments: ["day", "documents"])
+    func anOlderConnectionFailureAfterConfirmationDoesNotRestoreAConnectionWarning(source: String) async throws {
+        let date = "2026-11-01"
+        let nextDate = "2026-11-02"
+        let dayKey = "/api/my-time?date=" + date
+        let nextKey = "/api/my-time?date=" + nextDate
+        let documentPath = "/api/commissions/10/photos"
+        let queued = source == "day" ? [dayKey, nextKey] : [documentPath, nextKey]
+        let fixture = try fixture(dates: [date, nextDate], cached: true, queued: false, preparation: queued)
+        defer { fixture.close() }
+        let store = fixture.store
+        let heldPath = source == "day" ? dayKey : "/api/mobile/offline-data"
+        var replies: [PreparationReply] = [.failure(.timedOut)]
+        if source == "documents" {
+            replies.append(.response(200, try resourceResponse(path: documentPath, payload: ["items": []])))
+        }
+        fixture.scenario.setReplies(replies, for: heldPath)
+        fixture.scenario.hold(heldPath)
+        defer { fixture.scenario.release(heldPath) }
+        let startedAt = Date()
+        store.setActive(true)
+        try await waitUntil { fixture.scenario.hasHeldResponse(heldPath) }
+        store.setActive(false)
+        try await confirmTime(fixture, date: date)
+        var warnings: [String] = []
+        let observation = store.$preparationMessage.sink { if !$0.isEmpty { warnings.append($0) } }
+        defer { observation.cancel() }
+        store.setActive(true)
+        fixture.scenario.release(heldPath)
+        try await waitUntil { (store.snapshot.resources[nextKey]?.fetchedAt ?? .distantPast) >= startedAt }
+        if source == "day" { #expect(fixture.scenario.count(heldPath) == 1) }
+        else { #expect(fixture.scenario.count(heldPath) >= 2) }
+        #expect(store.snapshot.preparation.isEmpty)
+        #expect(store.snapshot.preparationErrors.isEmpty)
+        #expect(store.preparationMessage.isEmpty)
+        #expect(warnings.isEmpty)
+        let data = try #require(store.snapshot.resources[dayKey]?.data)
+        #expect(try JSONDecoder().decode(MyTimeDay.self, from: data).recordedMinutes == 60)
+    }
+
     @Test func olderDayResponseAfterBookingDoesNotOverwriteConfirmationOrReportCancellation() async throws {
         let date = "2026-11-01"
         let key = "/api/my-time?date=" + date
@@ -1247,10 +1321,7 @@ struct CommissionPreparationTests {
         store.setActive(false)
         _ = try await store.execute(path: "/api/commissions/10/time", method: "POST", body: CommissionOfflineJSON.data(["minutes": 60, "service_date": date]), contentType: "application/json", accept: "application/json")
         let operation = try #require(store.snapshot.operations.first)
-        let userData = try CommissionOfflineJSON.object(JSONEncoder().encode(user))
-        let item: [String: Any] = ["id": 200, "commission_id": 10, "user": userData, "minutes": 60, "service_date": date, "deviation_minutes": 0, "deviation_percent": 0, "review_status": "ok"]
-        let day: [String: Any] = ["date": date, "recorded_minutes": 60, "status": "complete", "items": [["id": 200, "minutes": 60, "service_date": date, "is_free_time": false]]]
-        let receipt = try CommissionOfflineJSON.data(["id": operation.id, "payload": ["item": item], "my_time": [date: day], "references": [:]])
+        let receipt = try CommissionOfflineJSON.data(timeReceipt(operation, date: date))
         fixture.scenario.setReplies([.response(200, receipt)], for: "/api/mobile/offline-operations")
         store.setActive(true)
         try await waitUntil { store.snapshot.operations.isEmpty }
