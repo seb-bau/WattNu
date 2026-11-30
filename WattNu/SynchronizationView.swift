@@ -102,7 +102,9 @@ struct SynchronizationView: View {
                 if !commissions.preparationMessage.isEmpty { Text(commissions.preparationMessage).font(.footnote).foregroundStyle(.secondary) }
                 ForEach(commissions.preparationIssues) { issue in
                     DisclosureGroup(issue.title) {
-                        if issue.paths.count > 1 { Text("\(issue.paths.count) Tagesübersichten betroffen.").font(.footnote) }
+                        if issue.paths.count > 1 {
+                            Text(issue.id == "/api/my-time" ? "\(issue.paths.count) Tagesübersichten betroffen." : "\(issue.paths.count) Datenbereiche betroffen.").font(.footnote)
+                        }
                         ForEach(issue.messages, id: \.self) { text in Text(text).font(.footnote) }
                         DisclosureGroup("Technische Details") {
                             ForEach(issue.paths, id: \.self) { path in Text(path).font(.caption).textSelection(.enabled) }

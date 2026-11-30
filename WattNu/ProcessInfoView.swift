@@ -105,17 +105,23 @@ final class ProcessInfoStore: ObservableObject {
     @Published private(set)
     var requestedCommissionId: Int?
 
-    private init() {
+    private var revision = 0
+
+    init() {
     }
 
     func refresh(
         apiClient: APIClient
     ) async {
+        revision += 1
+        let expected = revision
+        let baseURL = apiClient.baseURL
+        let token = apiClient.accessToken
         do {
-            apply(
-                try await apiClient
-                    .fetchProcessInfoUnreadSummary()
-            )
+            let summary = try await apiClient.fetchProcessInfoUnreadSummary()
+            guard !Task.isCancelled, revision == expected,
+                  apiClient.baseURL == baseURL, apiClient.accessToken == token else { return }
+            apply(summary)
         } catch {
             if error is CancellationError {
                 return
@@ -126,6 +132,7 @@ final class ProcessInfoStore: ObservableObject {
     func apply(
         _ summary: ProcessInfoUnreadSummary
     ) {
+        revision += 1
         unreadTotal = summary.total
 
         unreadByCommission = Dictionary(
@@ -184,6 +191,7 @@ final class ProcessInfoStore: ObservableObject {
     }
 
     func reset() {
+        revision += 1
         unreadTotal = 0
         unreadByCommission = [:]
         requestedCommissionId = nil

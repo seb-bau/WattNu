@@ -269,7 +269,124 @@ struct CommissionPreparationTests {
         _ = try await apiClient(fixture).fetchCommissionPhotos(commissionId: 8, refresh: true)
         #expect(fixture.store.snapshot.unavailableCommissionIDs?.contains(8) != true)
         #expect(fixture.store.snapshot.resources[detail.path] != nil)
-        #expect(fixture.store.snapshot.preparationErrors[photos.path] != nil)
+        #expect(fixture.store.snapshot.preparationErrors[photos.path] == nil)
+        #expect(fixture.store.snapshot.suspendedPreparationKeys?.contains(photos.path) == true)
+    }
+
+    @Test(arguments: [403, 404, 410])
+    func unavailableParentReportedByAChildClearsRefreshErrorsButPreservesBookings(status: Int) async throws {
+        let item = try listCommission(8)
+        let parent = "/api/commissions/8"
+        let detail = CommissionOfflineResource(path: parent, query: [], data: try CommissionOfflineJSON.data(["item": item]), fetchedAt: Date())
+        let fixture = try fixture(dates: [], resources: [detail, listResource([item])], preparationErrors: [parent + "/time": "404", parent + "/photos": "403"])
+        defer { fixture.close() }
+        _ = try await fixture.store.execute(path: parent + "/time", method: "POST", body: CommissionOfflineJSON.data(["minutes": 60, "service_date": "2026-11-16"]), contentType: "application/json", accept: "application/json")
+        _ = try await fixture.store.execute(path: parent + "/infos/read", method: "POST", body: CommissionOfflineJSON.data(["items": [["id": "read", "version": 1]]]), contentType: "application/json", accept: "application/json")
+        let booking = try #require(fixture.store.snapshot.operations.first { $0.path.hasSuffix("/time") })
+        let response = try CommissionOfflineJSON.data(["items": [["path": parent + "/photos", "query": [], "status": status, "payload": ["code": "commission_unavailable", "message": "Nicht mehr zugänglich."]]]])
+        fixture.scenario.setReplies([.response(200, response)], for: "/api/mobile/offline-data")
+        do {
+            _ = try await apiClient(fixture).fetchCommissionPhotos(commissionId: 8, refresh: true)
+            Issue.record("Der Auftrag ist nicht mehr zugänglich.")
+        } catch APIError.serverStatus(let status, _) {
+            #expect(status == 404)
+        }
+        #expect(fixture.store.snapshot.unavailableCommissionIDs == [8])
+        #expect(fixture.store.snapshot.preparationErrors.isEmpty)
+        #expect(fixture.store.snapshot.preparation.isEmpty)
+        #expect(fixture.store.snapshot.operations.map(\.id) == [booking.id])
+        #expect(fixture.store.snapshot.operations.first?.body == booking.body)
+        #expect(fixture.store.snapshot.operations.first?.errorCode == "commission_unavailable")
+    }
+
+    @Test(arguments: [403, 404, 410])
+    func unavailableMediaStopsAutomaticRetriesAcrossRestart(status: Int) async throws {
+        let media = "/api/commissions/10/photos/50/thumbnail"
+        let fixture = try fixture(dates: [], preparationErrors: [media: "Vorheriger Ladefehler"])
+        defer { fixture.close() }
+        fixture.scenario.setReplies([.response(status, Data())], for: media)
+        fixture.scenario.setReplies([.response(200, try resourceResponse(path: "/api/commissions/10", payload: ["item": listCommission(10)]))], for: "/api/mobile/offline-data")
+        fixture.store.setActive(true)
+        try await waitUntil { fixture.store.snapshot.preparation.isEmpty }
+        #expect(fixture.store.snapshot.preparationErrors.isEmpty)
+        #expect(fixture.store.snapshot.suspendedPreparationKeys?.contains(media) == true)
+        #expect(fixture.store.snapshot.resources["/api/commissions/10"] != nil)
+        let reopened = CommissionOfflineStore(storageDirectory: fixture.directory, session: fixture.session)
+        reopened.setActive(false)
+        try reopened.bind(user: user, baseURL: baseURL, token: fixture.token)
+        defer { reopened.stop() }
+        #expect(reopened.snapshot.suspendedPreparationKeys?.contains(media) == true)
+        reopened.setActive(true)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(fixture.scenario.count(media) == 1)
+        #expect(reopened.preparationIssues.isEmpty)
+    }
+
+    @Test func anExplicitSuccessfulRefreshRestoresASuspendedResource() async throws {
+        let path = "/api/commissions/10/photos"
+        let old = CommissionOfflineResource(path: path, query: [], data: try CommissionOfflineJSON.data(["items": []]), fetchedAt: Date())
+        let fixture = try fixture(dates: [], resources: [old])
+        defer { fixture.close() }
+        let response = try CommissionOfflineJSON.data(["items": [["path": path, "query": [], "status": 403, "payload": ["code": "resource_unavailable"]]]])
+        fixture.scenario.setReplies([.response(200, response)], for: "/api/mobile/offline-data")
+        let client = apiClient(fixture)
+        _ = try await client.fetchCommissionPhotos(commissionId: 10, refresh: true)
+        #expect(fixture.store.snapshot.suspendedPreparationKeys?.contains(path) == true)
+        fixture.scenario.setReplies([.response(200, try resourceResponse(path: path, payload: ["items": [photo(50, context: "order")]]))], for: "/api/mobile/offline-data")
+        let restored = try await client.fetchCommissionPhotos(commissionId: 10, refresh: true)
+        #expect(restored.map(\.id) == [50])
+        #expect(fixture.store.snapshot.suspendedPreparationKeys?.contains(path) != true)
+        #expect(fixture.store.preparationIssues.isEmpty)
+    }
+
+    @Test func refreshFailuresAreGroupedByOrderWithAnIdentifierAndTime() async throws {
+        let paths = ["/api/commissions/10/time", "/api/commissions/10/materials"]
+        let fixture = try fixture(dates: [], preparationErrors: Dictionary(uniqueKeysWithValues: paths.map { ($0, "Alter Fehler") }))
+        defer { fixture.close() }
+        let response = try CommissionOfflineJSON.data(["items": paths.map { ["path": $0, "query": [], "status": 503, "payload": ["message": "Vorübergehender Serverfehler"]] as [String: Any] }])
+        fixture.scenario.setReplies([.response(200, response)], for: "/api/mobile/offline-data")
+        fixture.store.setActive(true)
+        try await waitUntil { fixture.store.snapshot.preparationErrorDates?.count == 2 }
+        let issues = fixture.store.preparationIssues
+        #expect(issues.count == 1)
+        let issue = try #require(issues.first)
+        #expect(issue.entityID == 10)
+        #expect(issue.paths.count == 2)
+        #expect(issue.createdAt != nil)
+        let entry = SynchronizationReportEntry(issue: issue)
+        #expect(entry.entityID == 10)
+        #expect(entry.createdAt != nil)
+        #expect(fixture.store.snapshot.suspendedPreparationKeys?.isEmpty != false)
+    }
+
+    @Test func canceledOrdersRemainAvailableInAllStatusAndTheirOwnFilter() throws {
+        let resource = try listResource([listCommission(8, status: "canceled"), listCommission(10, status: "open")], scope: "mine")
+        let fixture = try fixture(dates: [], resources: [resource])
+        defer { fixture.close() }
+        #expect(try fixture.store.cachedCommissions(scope: .mine, status: .all, userId: nil)?.map(\.id) == [8, 10])
+        #expect(try fixture.store.cachedCommissions(scope: .mine, status: .canceled, userId: nil)?.map(\.id) == [8])
+        #expect(try fixture.store.cachedCommissions(scope: .mine, status: .active, userId: nil)?.map(\.id) == [10])
+        #expect(CommissionStatusFilter.canceled.apiFilter == .canceled)
+        #expect(CommissionStatusFilter.canceled.label == "Storniert")
+    }
+
+    @Test(arguments: [true, false])
+    func anOlderBadgeResponseCannotUndoReadsOrAnAccountReset(reset: Bool) async throws {
+        let fixture = try fixture(dates: [])
+        defer { fixture.close() }
+        let path = "/api/process-infos/unread"
+        fixture.scenario.setReplies([.response(200, try CommissionOfflineJSON.data(["total": 1, "by_commission": ["10": 1]]))], for: path)
+        fixture.scenario.hold(path)
+        let store = ProcessInfoStore()
+        let task = Task { await store.refresh(apiClient: apiClient(fixture)) }
+        defer { task.cancel(); fixture.scenario.release(path) }
+        try await waitUntil { fixture.scenario.hasHeldResponse(path) }
+        if reset { store.reset() }
+        else { store.apply(ProcessInfoUnreadSummary(total: 0, byCommission: [:])) }
+        fixture.scenario.release(path)
+        await task.value
+        #expect(store.unreadTotal == 0)
+        #expect(store.unreadByCommission.isEmpty)
     }
 
     @Test func anOlderHeldListResponseCannotRestoreAnOrderAfterIts404() async throws {

@@ -168,6 +168,36 @@ final class CommissionOfflineStore: ObservableObject {
         snapshot.unavailableCommissionIDs ?? []
     }
 
+    private var suspendedPreparationKeys: Set<String> {
+        snapshot.suspendedPreparationKeys ?? []
+    }
+
+    private func clearPreparationError(_ key: String) {
+        snapshot.preparationErrors[key] = nil
+        snapshot.preparationErrorDates?[key] = nil
+    }
+
+    private func setPreparationError(_ message: String, for key: String) {
+        if snapshot.preparationErrorDates?[key] == nil {
+            if snapshot.preparationErrorDates == nil { snapshot.preparationErrorDates = [:] }
+            snapshot.preparationErrorDates?[key] = Date()
+        }
+        snapshot.preparationErrors[key] = message
+    }
+
+    private func suspendPreparation(_ key: String) {
+        snapshot.suspendedPreparationKeys = suspendedPreparationKeys.union([key])
+        snapshot.preparation.removeAll { $0 == key }
+        clearPreparationError(key)
+        if let id = commissionID(for: resourceForKey(key).path) {
+            let parent = "/api/commissions/\(id)"
+            if resourceForKey(key).path != parent, !isUnavailable(parent),
+               !suspendedPreparationKeys.contains(parent), !snapshot.preparation.contains(parent) {
+                snapshot.preparation.append(parent)
+            }
+        }
+    }
+
     private func commissionID(for path: String) -> Int? {
         let parts = path.split(separator: "/")
         guard parts.count >= 3, parts[0] == "api", parts[1] == "commissions" else { return nil }
@@ -202,8 +232,10 @@ final class CommissionOfflineStore: ObservableObject {
         }
         snapshot.preparation.removeAll { commissionID(for: resourceForKey($0).path) == id }
         for key in snapshot.preparationErrors.keys where commissionID(for: resourceForKey(key).path) == id {
-            snapshot.preparationErrors[key] = nil
+            clearPreparationError(key)
         }
+        snapshot.suspendedPreparationKeys = suspendedPreparationKeys.filter { commissionID(for: resourceForKey($0).path) != id }
+        snapshot.operations.removeAll { $0.commissionID == id && $0.method == "POST" && $0.path.hasSuffix("/infos/read") }
         let message = "Der Auftrag ist nicht mehr verfügbar. Lokale Änderungen bleiben zur Prüfung erhalten."
         let details = try CommissionOfflineJSON.data(["code": "commission_unavailable", "message": message])
         for index in snapshot.operations.indices where snapshot.operations[index].commissionID == id {
@@ -420,7 +452,7 @@ final class CommissionOfflineStore: ObservableObject {
 
     private func refreshInBackground(_ path: String, query: [CommissionOfflineQuery]) {
         let key = CommissionOfflineResource.key(path, query)
-        guard isActive, refreshTasks[key] == nil else { return }
+        guard isActive, refreshTasks[key] == nil, !suspendedPreparationKeys.contains(key) else { return }
         let expected = generation
         refreshTasks[key] = Task { [weak self] in
             guard let self else { return }
@@ -434,8 +466,13 @@ final class CommissionOfflineStore: ObservableObject {
 
     private func recordPreparationFailure(_ error: Error, keys: [String]) -> Bool {
         guard !Task.isCancelled, !error.isRequestCancellation else { return false }
-        let availableKeys = keys.filter { !isUnavailable(resourceForKey($0).path) }
-        if availableKeys.isEmpty { return true }
+        var availableKeys = keys.filter { !isUnavailable(resourceForKey($0).path) && !suspendedPreparationKeys.contains($0) }
+        if case APIError.serverStatus(let status, _) = error, [403, 404, 410].contains(status) {
+            let obsolete = availableKeys.filter { $0.contains("/content") || $0.contains("/thumbnail") }
+            for key in obsolete { suspendPreparation(key) }
+            availableKeys.removeAll { obsolete.contains($0) }
+        }
+        if availableKeys.isEmpty { try? persist(); return true }
         for key in availableKeys where !snapshot.preparation.contains(key) { snapshot.preparation.append(key) }
         if InspectionOfflineError.isConnectionError(error) {
             preparationMessage = "Die Verbindung ist unterbrochen. Aktuelle Daten werden automatisch erneut geladen, sobald die Verbindung wieder verfügbar ist."
@@ -448,7 +485,7 @@ final class CommissionOfflineStore: ObservableObject {
            let value = try? CommissionOfflineJSON.object(data)["message"] as? String {
             text = value
         } else { text = error.localizedDescription }
-        for key in availableKeys { snapshot.preparationErrors[key] = text }
+        for key in availableKeys { setPreparationError(text, for: key) }
         try? persist()
         return true
     }
@@ -466,9 +503,12 @@ final class CommissionOfflineStore: ObservableObject {
             let payload = try CommissionOfflineJSON.object(data)
             let responses = payload["items"] as? [[String: Any]] ?? []
             let missingIDs = Set(responses.compactMap { item -> Int? in
-                guard item["status"] as? Int == 404, let path = item["path"] as? String,
-                      let id = commissionID(for: path), id > 0, path == "/api/commissions/\(id)" else { return nil }
-                if let current = snapshot.resources[path], current.requestDate > requestedAt { return nil }
+                guard let status = item["status"] as? Int, [403, 404, 410].contains(status),
+                      let path = item["path"] as? String, let id = commissionID(for: path), id > 0 else { return nil }
+                let details = item["payload"] as? [String: Any]
+                guard details?["code"] as? String == "commission_unavailable"
+                    || ([404, 410].contains(status) && path == "/api/commissions/\(id)") else { return nil }
+                if let current = snapshot.resources["/api/commissions/\(id)"], current.requestDate > requestedAt { return nil }
                 return id
             })
             for id in missingIDs { try invalidateCommission(id) }
@@ -479,6 +519,7 @@ final class CommissionOfflineStore: ObservableObject {
                 let key = CommissionOfflineResource.key(path, query)
                 if let current = snapshot.resources[key], current.requestDate > requestedAt { continue }
                 if status < 400, let value = item["payload"], !(value is NSNull) {
+                    snapshot.suspendedPreparationKeys?.remove(key)
                     var visibleValue = value
                     if path == "/api/commissions", var object = value as? [String: Any] {
                         let items = (object["items"] as? [[String: Any]] ?? []).filter { item in
@@ -501,19 +542,23 @@ final class CommissionOfflineStore: ObservableObject {
                         visibleValue = object
                     }
                     if var object = visibleValue as? [String: Any], let error = object["sync_error"] as? String, !error.isEmpty {
-                        snapshot.preparationErrors[key] = error
+                        setPreparationError(error, for: key)
                         if !snapshot.preparation.contains(key) { snapshot.preparation.append(key) }
                         object["sync_error"] = NSNull()
                         visibleValue = object
-                    } else { snapshot.preparationErrors[key] = nil }
+                    } else { clearPreparationError(key) }
                     let resource = CommissionOfflineResource(path: path, query: query, data: try CommissionOfflineJSON.data(visibleValue), fetchedAt: Date(), requestStartedAt: requestedAt)
                     snapshot.resources[key] = resource
                     if snapshot.preparationErrors[key] == nil { snapshot.preparation.removeAll { $0 == key } }
                     if path == "/api/commissions" { try prepare(resource) }
                     collectMedia(visibleValue)
                 } else {
+                    if status == 403 || ([404, 410].contains(status) && commissionID(for: path) != nil) {
+                        suspendPreparation(key)
+                        continue
+                    }
                     let details = item["payload"] as? [String: Any]
-                    snapshot.preparationErrors[key] = details?["message"] as? String ?? "Die Daten konnten nicht geladen werden (\(status))."
+                    setPreparationError(details?["message"] as? String ?? "Die Daten konnten nicht geladen werden (\(status)).", for: key)
                     if !snapshot.preparation.contains(key) { snapshot.preparation.append(key) }
                 }
             }
@@ -525,7 +570,8 @@ final class CommissionOfflineStore: ObservableObject {
             if let current = snapshot.resources[resource.key], current.requestDate > requestedAt { continue }
             snapshot.resources[resource.key] = CommissionOfflineResource(path: resource.path, query: resource.query, data: data, fetchedAt: Date(), requestStartedAt: requestedAt)
             snapshot.preparation.removeAll { $0 == resource.key }
-            snapshot.preparationErrors[resource.key] = nil
+            clearPreparationError(resource.key)
+            snapshot.suspendedPreparationKeys?.remove(resource.key)
         }
         preparationMessage = ""
         try persist()
@@ -540,12 +586,22 @@ final class CommissionOfflineStore: ObservableObject {
     private func prepare(_ list: CommissionOfflineResource) throws {
         let payload = try CommissionOfflineJSON.object(list.data)
         for item in payload["items"] as? [[String: Any]] ?? [] {
-            guard let id = item["id"] as? Int, id > 0, ["waiting_for_acceptance", "open", "in_progress", "recorded"].contains(item["local_status"] as? String ?? "") else { continue }
+            guard let id = item["id"] as? Int, id > 0 else { continue }
+            let active = ["waiting_for_acceptance", "open", "in_progress", "recorded"].contains(item["local_status"] as? String ?? "")
+            let completionKey = "/api/commissions/\(id)/completion-check"
+            if !active || item["can_edit"] as? Bool == false {
+                snapshot.preparation.removeAll { $0 == completionKey }
+                clearPreparationError(completionKey)
+                snapshot.suspendedPreparationKeys = suspendedPreparationKeys.union([completionKey])
+            } else if item["can_edit"] as? Bool == true {
+                snapshot.suspendedPreparationKeys?.remove(completionKey)
+            }
+            guard active else { continue }
             if unavailableIDs.contains(id) { continue }
             for suffix in ["", "/time", "/materials", "/photos", "/attachments", "/contacts", "/appointments", "/infos", "/history", "/completion-check"] {
                 let path = "/api/commissions/\(id)" + suffix
                 if (snapshot.resources[path]?.fetchedAt.timeIntervalSinceNow ?? -.infinity) < -60,
-                   !snapshot.preparation.contains(path) { snapshot.preparation.append(path) }
+                   !suspendedPreparationKeys.contains(path), !snapshot.preparation.contains(path) { snapshot.preparation.append(path) }
             }
         }
         for date in MyTimeMonth(containing: Date()).dates {
@@ -553,7 +609,7 @@ final class CommissionOfflineStore: ObservableObject {
             if snapshot.resources[key] == nil, !snapshot.preparation.contains(key) { snapshot.preparation.append(key) }
         }
         for path in ["/api/mobile/config", "/api/time-tasks", "/api/inventory/locations", "/api/appointment-windows", "/api/commissions/simple-create-options", "/api/commissions/users"] {
-            if snapshot.resources[path] == nil, !snapshot.preparation.contains(path) { snapshot.preparation.append(path) }
+            if snapshot.resources[path] == nil, !suspendedPreparationKeys.contains(path), !snapshot.preparation.contains(path) { snapshot.preparation.append(path) }
         }
     }
 
@@ -561,7 +617,7 @@ final class CommissionOfflineStore: ObservableObject {
         if let object = value as? [String: Any] {
             for key in ["content_path", "thumbnail_path"] {
                 if let path = object[key] as? String, snapshot.media[path] == nil,
-                   !snapshot.preparation.contains(path) { snapshot.preparation.append(path) }
+                   !suspendedPreparationKeys.contains(path), !snapshot.preparation.contains(path) { snapshot.preparation.append(path) }
             }
             for child in object.values { collectMedia(child) }
         } else if let items = value as? [Any] { for child in items { collectMedia(child) } }
@@ -578,7 +634,8 @@ final class CommissionOfflineStore: ObservableObject {
         try data.write(to: rootURL.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         snapshot.media[path] = name
         snapshot.preparation.removeAll { $0 == path }
-        snapshot.preparationErrors[path] = nil
+        clearPreparationError(path)
+        snapshot.suspendedPreparationKeys?.remove(path)
         preparationMessage = ""
         try persist()
         return data
@@ -598,7 +655,7 @@ final class CommissionOfflineStore: ObservableObject {
             }
             var attempted: Set<String> = []
             while generation == expected && isActive && !Task.isCancelled {
-                let selected = Array(snapshot.preparation.filter { !attempted.contains($0) }.prefix(20))
+                let selected = Array(snapshot.preparation.filter { !attempted.contains($0) && !suspendedPreparationKeys.contains($0) }.prefix(20))
                 if selected.isEmpty { return }
                 attempted.formUnion(selected)
                 let documents = selected.filter { !$0.contains("/content") && !$0.contains("/thumbnail") && resourceForKey($0).path != "/api/my-time" }
@@ -1236,11 +1293,20 @@ private extension CommissionOfflineStore {
 extension CommissionOfflineStore {
     var preparationIssues: [SynchronizationPreparationIssue] {
         let groups = Dictionary(grouping: snapshot.preparationErrors.keys) { key in
-            resourceForKey(key).path == "/api/my-time" ? "/api/my-time" : key
+            let path = resourceForKey(key).path
+            if path == "/api/my-time" { return path }
+            return commissionID(for: path).map { "/api/commissions/\($0)" } ?? key
         }
         return groups.keys.sorted().map { key in
             let paths = (groups[key] ?? []).sorted()
-            return SynchronizationPreparationIssue(id: key, title: key == "/api/my-time" ? "Tagesübersichten konnten nicht aktualisiert werden" : "Daten konnten nicht aktualisiert werden", messages: Array(Set(paths.compactMap { snapshot.preparationErrors[$0] })).sorted(), paths: paths)
+            let entityID = commissionID(for: key)
+            let title = key == "/api/my-time" ? "Tagesübersichten konnten nicht aktualisiert werden"
+                : entityID.map { "Auftrag \($0) konnte nicht aktualisiert werden" } ?? "Daten konnten nicht aktualisiert werden"
+            return SynchronizationPreparationIssue(
+                id: key, title: title,
+                messages: Array(Set(paths.compactMap { snapshot.preparationErrors[$0] })).sorted(), paths: paths,
+                entityID: entityID, createdAt: paths.compactMap { snapshot.preparationErrorDates?[$0] }.min()
+            )
         }
     }
 
@@ -1257,6 +1323,10 @@ extension CommissionOfflineStore {
     func retrySynchronization() throws {
         preparationMessage = ""
         authenticationRetryAfter = nil
+        for key in suspendedPreparationKeys where !isUnavailable(resourceForKey(key).path) && !snapshot.preparation.contains(key) {
+            snapshot.preparation.append(key)
+        }
+        snapshot.suspendedPreparationKeys = []
         for index in snapshot.operations.indices {
             let operation = snapshot.operations[index]
             guard !operation.blocked || (operation.changesStatus && operation.errorCode == "conflict") else { continue }

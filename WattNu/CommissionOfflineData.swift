@@ -108,6 +108,8 @@ struct CommissionOfflineSnapshot: Codable {
     var media: [String: String] = [:]
     var preparation: [String] = []
     var preparationErrors: [String: String] = [:]
+    var preparationErrorDates: [String: Date]?
+    var suspendedPreparationKeys: Set<String>?
     var lastOperations: [String: String] = [:]
     var idMappings: [String: Int] = [:]
     var unavailableCommissionIDs: Set<Int>?
@@ -122,6 +124,8 @@ struct SynchronizationPreparationIssue: Identifiable {
     let title: String
     let messages: [String]
     let paths: [String]
+    let entityID: Int?
+    let createdAt: Date?
 }
 
 enum CommissionOfflineJSON {

@@ -51,4 +51,36 @@ struct SynchronizationReportTests {
         await restarted.sendIfNeeded(clear, baseURL: baseURL, userID: 1, now: now.addingTimeInterval(3600), send: send)
         #expect(sentCounts == [1, 0])
     }
+
+    @Test func aResolvedProblemIsClearedBeforeTheReportingCooldownExpires() async throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let item = SynchronizationItem(id: "pending", entityID: 10, title: "Zeitbuchung", createdAt: now, error: "Vorübergehender Fehler", details: nil)
+        let entry = try #require(SynchronizationReportEntry(item: item, module: "commissions", now: now))
+        let report = SynchronizationReport(deviceID: "device", appVersion: "1.8.2", appBuild: "81", entries: [entry])
+        let clear = SynchronizationReport(deviceID: "device", appVersion: "1.8.2", appBuild: "81", entries: [])
+        var sent = [Int]()
+        let reporter = SynchronizationReporter(defaults: defaults)
+        await reporter.sendIfNeeded(report, baseURL: baseURL, userID: 1, now: now) { sent.append($0.totalEntries) }
+        await reporter.sendIfNeeded(clear, baseURL: baseURL, userID: 1, now: now.addingTimeInterval(60)) { sent.append($0.totalEntries) }
+        await reporter.sendIfNeeded(clear, baseURL: baseURL, userID: 1, now: now.addingTimeInterval(120)) { sent.append($0.totalEntries) }
+        #expect(sent == [1, 0])
+    }
+
+    @Test func fewerRemainingProblemsReplaceTheOldReportWithoutWaitingThirtyMinutes() async throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let items = [10, 11].map { SynchronizationItem(id: String($0), entityID: $0, title: "Zeitbuchung", createdAt: now, error: "Bitte prüfen", details: nil) }
+        let entries = items.compactMap { SynchronizationReportEntry(item: $0, module: "commissions", now: now) }
+        let full = SynchronizationReport(deviceID: "device", appVersion: "1.8.2", appBuild: "81", entries: entries)
+        let reduced = SynchronizationReport(deviceID: "device", appVersion: "1.8.2", appBuild: "81", entries: Array(entries.prefix(1)))
+        var sent = [Int]()
+        let reporter = SynchronizationReporter(defaults: defaults)
+        await reporter.sendIfNeeded(full, baseURL: baseURL, userID: 1, now: now) { sent.append($0.totalEntries) }
+        await reporter.sendIfNeeded(reduced, baseURL: baseURL, userID: 1, now: now.addingTimeInterval(60)) { sent.append($0.totalEntries) }
+        await reporter.sendIfNeeded(reduced, baseURL: baseURL, userID: 1, now: now.addingTimeInterval(120)) { sent.append($0.totalEntries) }
+        #expect(sent == [2, 1])
+    }
 }
