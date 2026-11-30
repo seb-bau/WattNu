@@ -1048,13 +1048,13 @@ struct CommissionPreparationTests {
     }
 
     @Test func cancellingAHeldReadPreventsItsLateResponseFromBeingDelivered() async throws {
-        let date = "2026-11-01"
+        let requestedDate = Date(timeIntervalSince1970: 1_780_000_000)
+        let date = Formatters.apiDateText(requestedDate)
         let key = "/api/my-time?date=" + date
         let fixture = try fixture(dates: [date], cached: true, queued: false)
         defer { fixture.close() }
         fixture.scenario.hold(key)
         let client = apiClient(fixture)
-        let requestedDate = try #require(Formatters.appointmentDate(from: date))
         let task = Task { try await client.fetchMyTime(date: requestedDate, refresh: true) }
         defer { task.cancel(); fixture.scenario.release(key) }
         try await waitUntil { fixture.scenario.hasHeldResponse(key) }
