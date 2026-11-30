@@ -1258,6 +1258,9 @@ struct CommissionPreparationTests {
         let key = "/api/my-time?date=" + date
         let fixture = try fixture(dates: [date], cached: true)
         defer { fixture.close() }
+        let refreshPath = "/api/mobile/offline-data"
+        fixture.scenario.hold(refreshPath)
+        defer { fixture.scenario.release(refreshPath) }
         fixture.scenario.setReplies([.failure(.notConnectedToInternet)], for: key)
         fixture.store.setActive(true)
         try await waitUntil { !fixture.store.preparationMessage.isEmpty }
