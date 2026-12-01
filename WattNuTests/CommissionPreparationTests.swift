@@ -816,9 +816,57 @@ struct CommissionPreparationTests {
         #expect(fixture.scenario.count("/api/mobile/offline-data") == 1)
     }
 
+    @Test func offlineCompletionsDisappearFromRelatedOrdersBeforeAndAfterAcknowledgement() async throws {
+        let path = "/api/commissions/20/related"
+        let query = [CommissionOfflineQuery(name: "page", value: "1"), CommissionOfflineQuery(name: "scope", value: "mine")]
+        let item: [String: Any] = ["commission": ["id": 10, "local_status": "in_progress", "positions": [], "is_own": true], "relationship": "building", "direct_access": true]
+        let payload: [String: Any] = ["items": [item], "total": 1, "page": 1, "pages": 1, "counts": ["building": 1]]
+        let resource = CommissionOfflineResource(path: path, query: query, data: try CommissionOfflineJSON.data(payload), fetchedAt: Date())
+        let fixture = try fixture(dates: [], resources: [resource])
+        defer { fixture.close() }
+        let client = apiClient(fixture)
+        let initial = try await client.fetchRelatedCommissions(commissionId: 20, refresh: false)
+        #expect(initial.items.map(\.id) == [10])
+        let completed = try await client.completeCommission(id: 10, completed: true, tenantCharge: false, reason: nil, confirmMissingMaterial: true)
+        let operation = try #require(fixture.store.snapshot.operations.first)
+        let pending = try await client.fetchRelatedCommissions(commissionId: 20, refresh: false)
+        #expect(pending.items.isEmpty)
+        #expect(pending.total == 0)
+        var confirmed = try CommissionOfflineJSON.object(JSONEncoder().encode(completed))
+        confirmed["is_own"] = true
+        let receipt = try CommissionOfflineJSON.data(["id": operation.id, "payload": ["item": confirmed], "my_time": [:], "references": [:]])
+        fixture.scenario.setReplies([.response(200, receipt)], for: "/api/mobile/offline-operations")
+        fixture.store.setActive(true)
+        try await waitUntil { fixture.store.snapshot.operations.isEmpty }
+        fixture.store.setActive(false)
+        let acknowledged = try await client.fetchRelatedCommissions(commissionId: 20, refresh: false)
+        #expect(acknowledged.items.isEmpty)
+        #expect(acknowledged.total == 0)
+        #expect(fixture.store.snapshot.operations.isEmpty)
+    }
+
+    @Test func relatedOrderScopesUseSeparateOfflineCaches() async throws {
+        let path = "/api/commissions/10/related"
+        let resources = try [CommissionScopeFilter.mine, .all].map { scope in
+            let query = [CommissionOfflineQuery(name: "page", value: "1"), CommissionOfflineQuery(name: "scope", value: scope.rawValue)]
+            let id = scope == .mine ? 20 : 21
+            let item: [String: Any] = ["commission": ["id": id, "local_status": "in_progress", "positions": [], "is_own": scope == .mine], "relationship": "building", "direct_access": true]
+            let payload: [String: Any] = ["items": [item], "total": 1, "page": 1, "pages": 1, "counts": ["building": 1]]
+            return CommissionOfflineResource(path: path, query: query, data: try CommissionOfflineJSON.data(payload), fetchedAt: Date())
+        }
+        let fixture = try fixture(dates: [], resources: resources)
+        defer { fixture.close() }
+        let client = apiClient(fixture)
+        let own = try await client.fetchRelatedCommissions(commissionId: 10, refresh: false)
+        let all = try await client.fetchRelatedCommissions(commissionId: 10, scope: .all, refresh: false)
+        #expect(own.items.map(\.id) == [20])
+        #expect(all.items.map(\.id) == [21])
+        #expect(fixture.scenario.count("/api/mobile/offline-data") == 0)
+    }
+
     @Test func relatedOrderCacheNotificationsDoNotTriggerAnotherServerRefresh() async throws {
         let path = "/api/commissions/10/related"
-        let query = [CommissionOfflineQuery(name: "page", value: "1")]
+        let query = [CommissionOfflineQuery(name: "page", value: "1"), CommissionOfflineQuery(name: "scope", value: "mine")]
         let payload: [String: Any] = ["items": [], "total": 0, "page": 1, "pages": 1, "counts": [:]]
         let resource = CommissionOfflineResource(path: path, query: query, data: try CommissionOfflineJSON.data(payload), fetchedAt: Date())
         let fixture = try fixture(dates: [], resources: [resource])
@@ -833,7 +881,7 @@ struct CommissionPreparationTests {
         #expect(fixture.store.revision == initialRevision)
         #expect(fixture.scenario.count("/api/mobile/offline-data") == 0)
 
-        let item: [String: Any] = ["commission": ["id": 20, "local_status": "in_progress", "positions": []], "relationship": "building", "direct_access": false]
+        let item: [String: Any] = ["commission": ["id": 20, "local_status": "in_progress", "positions": [], "is_own": true], "relationship": "building", "direct_access": true]
         let updated: [String: Any] = ["items": [item], "total": 1, "page": 1, "pages": 1, "counts": ["building": 1]]
         fixture.scenario.setReplies([.response(200, try resourceResponse(path: path, query: query, payload: updated))], for: "/api/mobile/offline-data")
         let refreshed = try await client.fetchRelatedCommissions(commissionId: 10)

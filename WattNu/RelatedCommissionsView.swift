@@ -3,6 +3,7 @@ import SwiftUI
 struct RelatedCommissionsSectionView: View {
     @EnvironmentObject private var session: SessionStore
     let commissionId: Int
+    let scope: CommissionScopeFilter
     @State private var response: RelatedCommissionsResponse?
     @State private var errorMessage: String?
 
@@ -16,7 +17,7 @@ struct RelatedCommissionsSectionView: View {
                 }
                 if response.total > 3 {
                     NavigationLink("Alle weiteren Aufträge anzeigen") {
-                        RelatedCommissionsListView(commissionId: commissionId)
+                        RelatedCommissionsListView(commissionId: commissionId, scope: scope)
                     }
                 }
             } else if let errorMessage {
@@ -34,7 +35,7 @@ struct RelatedCommissionsSectionView: View {
     private func load(refresh: Bool = true) async {
         guard commissionId > 0 else { return }
         do {
-            let loadedResponse = try await session.apiClient.fetchRelatedCommissions(commissionId: commissionId, refresh: refresh)
+            let loadedResponse = try await session.apiClient.fetchRelatedCommissions(commissionId: commissionId, scope: scope, refresh: refresh)
             guard !Task.isCancelled else { return }
             if response != loadedResponse { response = loadedResponse }
             if errorMessage != nil { errorMessage = nil }
@@ -78,6 +79,7 @@ private struct RelatedCommissionLink: View {
 struct RelatedCommissionsListView: View {
     @EnvironmentObject private var session: SessionStore
     let commissionId: Int
+    let scope: CommissionScopeFilter
     @State private var items: [RelatedCommission] = []
     @State private var page = 0
     @State private var pages = 1
@@ -101,16 +103,18 @@ struct RelatedCommissionsListView: View {
             }
         }
         .navigationTitle("Weitere Aufträge")
-        .task { if page == 0 { await load(page: 1) } }
+        .refreshOnActivation(id: commissionId) { await load(page: 1) }
+        .refreshForCommissionChanges { await load(page: 1, refresh: false) }
         .refreshable { await load(page: 1) }
     }
 
-    private func load(page requestedPage: Int) async {
+    private func load(page requestedPage: Int, refresh: Bool = true) async {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         do {
-            let response = try await session.apiClient.fetchRelatedCommissions(commissionId: commissionId, page: requestedPage)
+            let response = try await session.apiClient.fetchRelatedCommissions(commissionId: commissionId, page: requestedPage, scope: scope, refresh: refresh)
+            guard !Task.isCancelled else { return }
             let previousItems = requestedPage == 1 ? [] : items
             items = previousItems + response.items.filter { item in !previousItems.contains { $0.id == item.id } }
             page = response.page

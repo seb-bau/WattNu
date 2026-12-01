@@ -2,6 +2,7 @@ import SwiftUI
 
 struct OrderSectionView: View {
     @Environment(\.openURL) private var openURL
+    @ObservedObject private var preferences = UserPreferencesStore.shared
 
     let commission: Commission
     let isCheckingCompletionTime: Bool
@@ -119,7 +120,13 @@ struct OrderSectionView: View {
                     contactInformation(title: "Weitere Betroffene", text: text)
                 }
 
-                RelatedCommissionsSectionView(commissionId: commission.id)
+                if preferences.relatedCommissionVisibility != .hidden {
+                    RelatedCommissionsSectionView(
+                        commissionId: commission.id,
+                        scope: preferences.relatedCommissionVisibility.scope
+                    )
+                    .id(preferences.relatedCommissionVisibility)
+                }
 
                 CommissionAppointmentSectionView(
                     commission: commission,

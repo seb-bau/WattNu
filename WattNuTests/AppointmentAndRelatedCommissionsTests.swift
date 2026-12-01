@@ -22,12 +22,12 @@ struct AppointmentAndRelatedCommissionsTests {
         #expect(enabled.calendarEmailEnabled)
     }
 
-    @Test func relatedOrdersDecodeTheirRelationshipAndReadOnlyAccess() async throws {
-        let response = try await client().fetchRelatedCommissions(commissionId: 10)
+    @Test func relatedOrdersDecodeTheirRelationshipAndRegularAccess() async throws {
+        let response = try await client().fetchRelatedCommissions(commissionId: 10, scope: .all)
         #expect(response.total == 3)
         #expect(response.items.map(\.relationshipLabel) == ["Derselbe Vertrag", "Dieselbe Wohnung", "Dasselbe Gebäude"])
         #expect(response.items.map(\.id) == [20, 21, 22])
-        #expect(response.items.first?.directAccess == false)
+        #expect(response.items.first?.directAccess == true)
         #expect(response.items.first?.commission.canEditValue == false)
     }
 
@@ -41,6 +41,28 @@ struct AppointmentAndRelatedCommissionsTests {
     @Test func relatedPaginationSendsTheRequestedPage() async throws {
         let response = try await client().fetchRelatedCommissions(commissionId: 10, page: 2)
         #expect(response.page == 2)
+    }
+
+    @Test func relatedOrdersSendTheSelectedScope() async throws {
+        let own = try await client().fetchRelatedCommissions(commissionId: 10)
+        let all = try await client().fetchRelatedCommissions(commissionId: 10, scope: .all)
+        #expect(own.items.map(\.id) == [20])
+        #expect(all.items.map(\.id) == [20, 21, 22])
+    }
+
+    @Test func cachedRelatedResponsesExcludeClosedCanceledAndInaccessibleOrders() throws {
+        let statuses = ["in_progress", "open", "waiting_for_acceptance", "done", "canceled", "completion_review", "awaiting_invoice"]
+        var items: [[String: Any]] = statuses.enumerated().map { index, status in
+            ["commission": ["id": index + 1, "local_status": status, "positions": []], "relationship": "building", "direct_access": true]
+        }
+        items.append(["commission": ["id": 8, "local_status": "open", "positions": []], "relationship": "building", "direct_access": false])
+        items.append(["commission": ["id": 9, "local_status": "open", "positions": [], "completed_at": "2026-12-01T10:00:00Z"], "relationship": "building", "direct_access": true])
+        items.append(["commission": ["id": 10, "local_status": "open", "positions": [], "status_id": 10], "relationship": "building", "direct_access": true])
+        let data = try JSONSerialization.data(withJSONObject: ["items": items, "total": 10, "page": 1, "pages": 1, "counts": ["building": 10]])
+        let response = try JSONDecoder().decode(RelatedCommissionsResponse.self, from: data).activeAccessibleOrders(scope: .all)
+        #expect(response.items.map(\.id) == [1, 2, 3])
+        #expect(response.total == 3)
+        #expect(response.counts == ["building": 3])
     }
 
     @Test func appointmentPreferenceRequiresAuthentication() async throws {
@@ -86,12 +108,15 @@ private final class AppointmentFeatureURLProtocol: URLProtocol, @unchecked Senda
                 item["created_by_name"] = "Sachbearbeitung Weber"
                 payload = ["item": item]
             } else if url.path == "/api/commissions/10/related" {
-                let page = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "page" }?.value ?? "1"
-                let relationships = ["license_agreement", "use_unit", "building"]
+                let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                let page = query.first { $0.name == "page" }?.value ?? "1"
+                let scope = query.first { $0.name == "scope" }?.value
+                guard scope == "mine" || scope == "all" else { throw URLError(.badURL) }
+                let relationships = scope == "all" ? ["license_agreement", "use_unit", "building"] : ["license_agreement"]
                 let items: [[String: Any]] = relationships.enumerated().map { index, relationship in
-                    ["commission": commission(20 + index), "relationship": relationship, "direct_access": false]
+                    ["commission": commission(20 + index), "relationship": relationship, "direct_access": true]
                 }
-                payload = ["items": items, "total": 3, "page": Int(page) ?? 1, "pages": 2, "counts": ["license_agreement": 1, "use_unit": 1, "building": 1]]
+                payload = ["items": items, "total": items.count, "page": Int(page) ?? 1, "pages": 2, "counts": Dictionary(uniqueKeysWithValues: relationships.map { ($0, 1) })]
             } else {
                 throw URLError(.badURL)
             }
@@ -106,7 +131,7 @@ private final class AppointmentFeatureURLProtocol: URLProtocol, @unchecked Senda
     }
 
     private func commission(_ id: Int) -> [String: Any] {
-        ["id": id, "local_status": "in_progress", "title": "Reparatur", "positions": [], "can_edit": false]
+        ["id": id, "local_status": "in_progress", "title": "Reparatur", "positions": [], "can_edit": false, "is_own": id == 20]
     }
 
     override func stopLoading() {}

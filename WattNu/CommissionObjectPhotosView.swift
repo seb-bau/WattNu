@@ -202,6 +202,7 @@ struct CommissionObjectPhotosView: View {
                 maxWidth: .infinity,
                 alignment: .leading
             )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

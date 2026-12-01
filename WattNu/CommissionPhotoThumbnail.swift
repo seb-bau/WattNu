@@ -21,5 +21,6 @@ struct CommissionPhotoThumbnail: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .contentShape(Rectangle())
     }
 }

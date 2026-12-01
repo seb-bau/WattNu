@@ -21,6 +21,7 @@ struct UserPreferencesTests {
         store.commissionStatusFilter = .done
         store.commissionSortMode = .newestFirst
         store.values.commissionSearch = "Heizung"
+        store.relatedCommissionVisibility = .all
         store.inspectionOwnerFilter = .all
         store.inspectionStatusFilter = .completedWithDefects
         store.values.inspectionSearch = "Haus 2"
@@ -35,6 +36,7 @@ struct UserPreferencesTests {
         #expect(reopened.values == store.values)
         #expect(reopened.commissionOwnerFilter == .user(42))
         #expect(reopened.commissionSortMode == .newestFirst)
+        #expect(reopened.relatedCommissionVisibility == .all)
         #expect(reopened.inspectionStatusFilter == .completedWithDefects)
     }
 
@@ -48,14 +50,17 @@ struct UserPreferencesTests {
         store.activate(baseURL: firstURL, userId: 1)
         store.commissionSortMode = .newestFirst
         store.values.lastCraftActivityId = 7
+        store.relatedCommissionVisibility = .hidden
         store.activate(baseURL: firstURL, userId: 2)
         #expect(store.commissionSortMode == .oldestFirst)
         #expect(store.values.lastCraftActivityId == nil)
+        #expect(store.relatedCommissionVisibility == .mine)
         store.values.lastCraftActivityId = 8
         store.activate(baseURL: secondURL, userId: 1)
         #expect(store.values.lastCraftActivityId == nil)
         store.activate(baseURL: firstURL, userId: 1)
         #expect(store.values.lastCraftActivityId == 7)
+        #expect(store.relatedCommissionVisibility == .hidden)
         store.activate(baseURL: firstURL, userId: nil)
         #expect(store.values == SavedUserPreferences())
         store.activate(baseURL: firstURL, userId: 2)
@@ -85,11 +90,13 @@ struct UserPreferencesTests {
         store.values.commissionOwner = "user:invalid"
         store.values.commissionStatus = "unknown"
         store.values.commissionSort = "unknown"
+        store.values.relatedCommissions = "unknown"
         store.values.inspectionOwner = "user:-1"
         store.values.inspectionStatus = "unknown"
         #expect(store.commissionOwnerFilter == .mine)
         #expect(store.commissionStatusFilter == .active)
         #expect(store.commissionSortMode == .oldestFirst)
+        #expect(store.relatedCommissionVisibility == .mine)
         #expect(store.inspectionOwnerFilter == .mine)
         #expect(store.inspectionStatusFilter == .active)
     }
@@ -106,5 +113,20 @@ struct UserPreferencesTests {
         store.values.lastFreeTimeTaskId = 999
         #expect(store.preferredFreeTimeTask(in: tasks) == nil)
         #expect(store.preferredFreeTimeTask(in: []) == nil)
+    }
+
+    @Test func olderSavedPreferencesKeepTheirValuesAndDefaultToOwnRelatedOrders() throws {
+        var saved = SavedUserPreferences()
+        saved.commissionSearch = "Heizung"
+        saved.lastCraftActivityId = 7
+        let data = try JSONEncoder().encode(saved)
+        var payload = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        payload.removeValue(forKey: "relatedCommissions")
+        let restored = try JSONDecoder().decode(SavedUserPreferences.self, from: JSONSerialization.data(withJSONObject: payload))
+        let store = UserPreferencesStore()
+        store.values = restored
+        #expect(store.values.commissionSearch == "Heizung")
+        #expect(store.values.lastCraftActivityId == 7)
+        #expect(store.relatedCommissionVisibility == .mine)
     }
 }
