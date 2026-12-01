@@ -215,7 +215,8 @@ enum CommissionOfflineJSON {
             if operation.path.hasSuffix("/infos/read") {
                 paths = Set(resources.values.filter { $0.path.hasSuffix("/infos") }.map(\.path))
             } else if isCommission, item != nil {
-                paths = Set(["/api/commissions", "/api/commissions/\(operation.localID)"] + (parent.map { [$0] } ?? []))
+                let relatedPaths = resources.values.filter { $0.path.hasSuffix("/related") }.map(\.path)
+                paths = Set(["/api/commissions", "/api/commissions/\(operation.localID)"] + (parent.map { [$0] } ?? []) + relatedPaths)
             } else if let parent, parts.count >= 4 {
                 paths = [parent + "/" + parts[3]]
             } else { continue }
@@ -230,6 +231,12 @@ enum CommissionOfflineJSON {
                         payload["items"] = items
                     } else if resource.path == parent || resource.path == "/api/commissions/\(operation.localID)" {
                         payload["item"] = item
+                    } else if resource.path.hasSuffix("/related") {
+                        var items = payload["items"] as? [[String: Any]] ?? []
+                        for index in items.indices where (items[index]["commission"] as? [String: Any])?["id"] as? Int == item["id"] as? Int {
+                            items[index]["commission"] = item
+                        }
+                        payload["items"] = items
                     }
                 } else if let parent, parts.count >= 4, resource.path.hasPrefix(parent + "/") || operation.path.hasSuffix("/infos/read") {
                     let section = parts[3]

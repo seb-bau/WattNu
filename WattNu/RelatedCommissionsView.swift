@@ -103,16 +103,18 @@ struct RelatedCommissionsListView: View {
             }
         }
         .navigationTitle("Weitere Aufträge")
-        .task { if page == 0 { await load(page: 1) } }
+        .refreshOnActivation(id: commissionId) { await load(page: 1) }
+        .refreshForCommissionChanges { await load(page: 1, refresh: false) }
         .refreshable { await load(page: 1) }
     }
 
-    private func load(page requestedPage: Int) async {
+    private func load(page requestedPage: Int, refresh: Bool = true) async {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         do {
-            let response = try await session.apiClient.fetchRelatedCommissions(commissionId: commissionId, page: requestedPage, scope: scope)
+            let response = try await session.apiClient.fetchRelatedCommissions(commissionId: commissionId, page: requestedPage, scope: scope, refresh: refresh)
+            guard !Task.isCancelled else { return }
             let previousItems = requestedPage == 1 ? [] : items
             items = previousItems + response.items.filter { item in !previousItems.contains { $0.id == item.id } }
             page = response.page

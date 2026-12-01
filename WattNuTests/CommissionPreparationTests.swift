@@ -816,6 +816,31 @@ struct CommissionPreparationTests {
         #expect(fixture.scenario.count("/api/mobile/offline-data") == 1)
     }
 
+    @Test func offlineCompletionsDisappearFromRelatedOrdersBeforeAndAfterAcknowledgement() async throws {
+        let path = "/api/commissions/20/related"
+        let query = [CommissionOfflineQuery(name: "page", value: "1"), CommissionOfflineQuery(name: "scope", value: "mine")]
+        let item: [String: Any] = ["commission": ["id": 10, "local_status": "in_progress", "positions": [], "is_own": true], "relationship": "building", "direct_access": true]
+        let payload: [String: Any] = ["items": [item], "total": 1, "page": 1, "pages": 1, "counts": ["building": 1]]
+        let resource = CommissionOfflineResource(path: path, query: query, data: try CommissionOfflineJSON.data(payload), fetchedAt: Date())
+        let fixture = try fixture(dates: [], resources: [resource])
+        defer { fixture.close() }
+        let client = apiClient(fixture)
+        let initial = try await client.fetchRelatedCommissions(commissionId: 20, refresh: false)
+        #expect(initial.items.map(\.id) == [10])
+        let completed = try await client.completeCommission(id: 10, completed: true, tenantCharge: false, reason: nil, confirmMissingMaterial: true)
+        let operation = try #require(fixture.store.snapshot.operations.first)
+        let pending = try await client.fetchRelatedCommissions(commissionId: 20, refresh: false)
+        #expect(pending.items.isEmpty)
+        #expect(pending.total == 0)
+        var confirmed = try CommissionOfflineJSON.object(JSONEncoder().encode(completed))
+        confirmed["is_own"] = true
+        try fixture.store.acknowledge(operation, payload: ["item": confirmed], timeDays: [:], references: [:])
+        let acknowledged = try await client.fetchRelatedCommissions(commissionId: 20, refresh: false)
+        #expect(acknowledged.items.isEmpty)
+        #expect(acknowledged.total == 0)
+        #expect(fixture.store.snapshot.operations.isEmpty)
+    }
+
     @Test func relatedOrderScopesUseSeparateOfflineCaches() async throws {
         let path = "/api/commissions/10/related"
         let resources = try [CommissionScopeFilter.mine, .all].map { scope in
