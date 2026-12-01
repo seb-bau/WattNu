@@ -197,6 +197,24 @@ struct RelatedCommissionsResponse: Codable, Equatable {
     let page: Int
     let pages: Int
     let counts: [String: Int]
+
+    func activeAccessibleOrders(scope: CommissionScopeFilter) -> RelatedCommissionsResponse {
+        let excluded = items.filter {
+            !$0.directAccess || !CommissionStatusFilter.activeLocalStatuses.contains($0.commission.localStatus)
+                || $0.commission.completedAt != nil || [9, 10, 11].contains($0.commission.statusId ?? 0)
+                || (scope == .mine && $0.commission.isOwn != true)
+        }
+        guard !excluded.isEmpty else { return self }
+        let excludedIds = Set(excluded.map(\.id))
+        var counts = counts
+        for item in excluded {
+            counts[item.relationship] = max(0, (counts[item.relationship] ?? 0) - 1)
+        }
+        return RelatedCommissionsResponse(
+            items: items.filter { !excludedIds.contains($0.id) }, total: max(0, total - excluded.count),
+            page: page, pages: pages, counts: counts
+        )
+    }
 }
 
 struct PushPreferencesUpdateRequest: Encodable {

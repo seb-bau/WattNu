@@ -27,7 +27,7 @@ struct CommissionCreateView: View {
     @State private var commissionText = ""
     @State private var automaticTextField: OrderTextField?
     @State private var contactPerson = ""
-    @State private var notifyTenants: Bool?
+    @State private var notifyTenants = false
     @State private var hasExecutionDate = false
     @State private var executionDate = Date()
     @State private var photos: [DraftPhoto] = []
@@ -78,7 +78,7 @@ struct CommissionCreateView: View {
     }
 
     private var shouldNotifyTenants: Bool {
-        canNotifyTenants && (notifyTenants ?? options?.notifyTenantsDefault ?? false)
+        canNotifyTenants && notifyTenants
     }
 
     private var needsTenantChargeRecipient: Bool {

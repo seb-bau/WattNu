@@ -96,13 +96,14 @@ final class APIClient {
         return response.preferences
     }
 
-    func fetchRelatedCommissions(commissionId: Int, page: Int = 1, refresh: Bool = true) async throws -> RelatedCommissionsResponse {
+    func fetchRelatedCommissions(commissionId: Int, page: Int = 1, scope: CommissionScopeFilter = .mine, refresh: Bool = true) async throws -> RelatedCommissionsResponse {
         try requireToken()
-        return try await request(
+        let response: RelatedCommissionsResponse = try await request(
             path: "/api/commissions/\(commissionId)/related",
-            queryItems: [URLQueryItem(name: "page", value: String(page))],
+            queryItems: [URLQueryItem(name: "page", value: String(page)), URLQueryItem(name: "scope", value: scope.rawValue)],
             refreshBeforeReturning: refresh
         )
+        return response.activeAccessibleOrders(scope: scope)
     }
 
     func fetchRelatedCommission(commissionId: Int, relatedId: Int) async throws -> Commission {

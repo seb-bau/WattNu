@@ -2,11 +2,32 @@ import Combine
 import CryptoKit
 import Foundation
 
+enum RelatedCommissionVisibility: String, CaseIterable, Identifiable {
+    case hidden
+    case mine
+    case all
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .hidden: return "Ausblenden"
+        case .mine: return "Nur eigene Aufträge"
+        case .all: return "Eigene und freigegebene Kollegenaufträge"
+        }
+    }
+
+    var scope: CommissionScopeFilter {
+        self == .all ? .all : .mine
+    }
+}
+
 struct SavedUserPreferences: Codable, Equatable {
     var commissionOwner = "mine"
     var commissionStatus = "active"
     var commissionSort = "oldestFirst"
     var commissionSearch = ""
+    var relatedCommissions: String?
     var inspectionOwner = "mine"
     var inspectionStatus = "active"
     var inspectionSearch = ""
@@ -63,6 +84,11 @@ final class UserPreferencesStore: ObservableObject {
     var commissionSortMode: CommissionSortMode {
         get { CommissionSortMode(rawValue: values.commissionSort) ?? .oldestFirst }
         set { values.commissionSort = newValue.rawValue }
+    }
+
+    var relatedCommissionVisibility: RelatedCommissionVisibility {
+        get { values.relatedCommissions.flatMap(RelatedCommissionVisibility.init(rawValue:)) ?? .mine }
+        set { values.relatedCommissions = newValue.rawValue }
     }
 
     var inspectionOwnerFilter: CommissionOwnerFilter {

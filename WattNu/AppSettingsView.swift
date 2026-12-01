@@ -6,6 +6,7 @@ struct AppSettingsView: View {
     @EnvironmentObject private var localSettings: LocalAppSettings
     @EnvironmentObject private var pushNotifications: PushNotificationManager
     @ObservedObject private var processInfos = ProcessInfoStore.shared
+    @ObservedObject private var preferences = UserPreferencesStore.shared
     @State private var isRefreshingBackendSettings = false
     @State private var isReadAllConfirmationPresented = false
     @State private var readAllMessage: String?
@@ -110,6 +111,18 @@ struct AppSettingsView: View {
                     } label: {
                         Label("Synchronisierung", systemImage: "arrow.triangle.2.circlepath")
                     }
+                }
+
+                Section {
+                    Picker("Weitere Aufträge am Objekt", selection: $preferences.relatedCommissionVisibility) {
+                        ForEach(RelatedCommissionVisibility.allCases) { visibility in
+                            Text(visibility.label).tag(visibility)
+                        }
+                    }
+                } header: {
+                    Text("Auftragsdetails")
+                } footer: {
+                    Text("Die Auswahl wird für Ihren Benutzer auf diesem Gerät gespeichert. Es werden nur aktive Aufträge angezeigt, auf die Sie Zugriff haben.")
                 }
 
                 Section("Darstellung") {
