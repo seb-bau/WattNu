@@ -834,7 +834,11 @@ struct CommissionPreparationTests {
         #expect(pending.total == 0)
         var confirmed = try CommissionOfflineJSON.object(JSONEncoder().encode(completed))
         confirmed["is_own"] = true
-        try fixture.store.acknowledge(operation, payload: ["item": confirmed], timeDays: [:], references: [:])
+        let receipt = try CommissionOfflineJSON.data(["id": operation.id, "payload": ["item": confirmed], "my_time": [:], "references": [:]])
+        fixture.scenario.setReplies([.response(200, receipt)], for: "/api/mobile/offline-operations")
+        fixture.store.setActive(true)
+        try await waitUntil { fixture.store.snapshot.operations.isEmpty }
+        fixture.store.setActive(false)
         let acknowledged = try await client.fetchRelatedCommissions(commissionId: 20, refresh: false)
         #expect(acknowledged.items.isEmpty)
         #expect(acknowledged.total == 0)
