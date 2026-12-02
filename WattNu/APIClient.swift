@@ -15,6 +15,14 @@ enum APIError: LocalizedError {
     case serverStatus(Int, String)
     case missingToken
 
+    var httpStatusCode: Int? {
+        switch self {
+        case .unauthorized: return 401
+        case .serverStatus(let status, _): return status
+        default: return nil
+        }
+    }
+
     var errorDescription: String? {
         switch self {
         case .invalidBaseURL:

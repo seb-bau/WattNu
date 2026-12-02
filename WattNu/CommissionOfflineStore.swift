@@ -195,14 +195,19 @@ final class CommissionOfflineStore: ObservableObject {
     private func clearPreparationError(_ key: String) {
         snapshot.preparationErrors[key] = nil
         snapshot.preparationErrorDates?[key] = nil
+        snapshot.preparationRequests?[key] = nil
     }
 
-    private func setPreparationError(_ message: String, for key: String) {
+    private func setPreparationError(_ message: String, for key: String, request: SynchronizationRequest? = nil) {
         if snapshot.preparationErrorDates?[key] == nil {
             if snapshot.preparationErrorDates == nil { snapshot.preparationErrorDates = [:] }
             snapshot.preparationErrorDates?[key] = Date()
         }
         snapshot.preparationErrors[key] = message
+        if let request {
+            if snapshot.preparationRequests == nil { snapshot.preparationRequests = [:] }
+            snapshot.preparationRequests?[key] = request
+        } else { snapshot.preparationRequests?[key] = nil }
     }
 
     private func suspendPreparation(_ key: String) {
@@ -479,12 +484,14 @@ final class CommissionOfflineStore: ObservableObject {
             defer { if generation == expected { refreshTasks[key] = nil } }
             do { try await refresh([CommissionOfflineResource(path: path, query: query, data: Data(), fetchedAt: .distantPast)]) }
             catch {
-                if generation == expected { _ = recordPreparationFailure(error, keys: [key]) }
+                if generation == expected {
+                    _ = recordPreparationFailure(error, keys: [key], batch: !["/api/my-time", "/api/mobile/config"].contains(path))
+                }
             }
         }
     }
 
-    private func recordPreparationFailure(_ error: Error, keys: [String]) -> Bool {
+    private func recordPreparationFailure(_ error: Error, keys: [String], batch: Bool = false) -> Bool {
         guard !Task.isCancelled, !error.isRequestCancellation else { return false }
         var availableKeys = keys.filter { !isUnavailable(resourceForKey($0).path) && !suspendedPreparationKeys.contains($0) }
         if case APIError.serverStatus(let status, _) = error, [403, 404, 410].contains(status) {
@@ -505,7 +512,13 @@ final class CommissionOfflineStore: ObservableObject {
            let value = try? CommissionOfflineJSON.object(data)["message"] as? String {
             text = value
         } else { text = error.localizedDescription }
-        for key in availableKeys { setPreparationError(text, for: key) }
+        for key in availableKeys {
+            let request = SynchronizationRequest(
+                method: batch ? "POST" : "GET", path: batch ? "/api/mobile/offline-data" : resourceForKey(key).path,
+                httpStatus: (error as? APIError)?.httpStatusCode
+            )
+            setPreparationError(text, for: key, request: request)
+        }
         try? persist()
         return true
     }
@@ -568,7 +581,7 @@ final class CommissionOfflineStore: ObservableObject {
                         visibleValue = object
                     }
                     if var object = visibleValue as? [String: Any], let error = object["sync_error"] as? String, !error.isEmpty {
-                        setPreparationError(error, for: key)
+                        setPreparationError(error, for: key, request: SynchronizationRequest(method: "GET", path: path, httpStatus: status))
                         if !snapshot.preparation.contains(key) { snapshot.preparation.append(key) }
                         object["sync_error"] = NSNull()
                         visibleValue = object
@@ -584,7 +597,10 @@ final class CommissionOfflineStore: ObservableObject {
                         continue
                     }
                     let details = item["payload"] as? [String: Any]
-                    setPreparationError(details?["message"] as? String ?? "Die Daten konnten nicht geladen werden (\(status)).", for: key)
+                    setPreparationError(
+                        details?["message"] as? String ?? "Die Daten konnten nicht geladen werden (\(status)).", for: key,
+                        request: SynchronizationRequest(method: "GET", path: path, httpStatus: status)
+                    )
                     if !snapshot.preparation.contains(key) { snapshot.preparation.append(key) }
                 }
             }
@@ -690,18 +706,21 @@ final class CommissionOfflineStore: ObservableObject {
                 let selected = Array(snapshot.preparation.filter { !attempted.contains($0) && !suspendedPreparationKeys.contains($0) }.prefix(20))
                 if selected.isEmpty { return }
                 attempted.formUnion(selected)
-                let documents = selected.filter { !$0.contains("/content") && !$0.contains("/thumbnail") && resourceForKey($0).path != "/api/my-time" }
+                let documents = selected.filter {
+                    !$0.contains("/content") && !$0.contains("/thumbnail")
+                        && !["/api/my-time", "/api/mobile/config"].contains(resourceForKey($0).path)
+                }
                 if !documents.isEmpty {
                     do { try await refresh(documents.map { self.resourceForKey($0) }) }
                     catch {
-                        guard generation == expected, recordPreparationFailure(error, keys: documents) else { return }
+                        guard generation == expected, recordPreparationFailure(error, keys: documents, batch: true) else { return }
                     }
                 }
                 for key in selected where !documents.contains(key) {
                     guard generation == expected, isActive, !Task.isCancelled else { return }
                     if isUnavailable(resourceForKey(key).path) { continue }
                     do {
-                        if resourceForKey(key).path == "/api/my-time" { try await refresh([resourceForKey(key)]) }
+                        if ["/api/my-time", "/api/mobile/config"].contains(resourceForKey(key).path) { try await refresh([resourceForKey(key)]) }
                         else { _ = try await binary(key) }
                     } catch {
                         guard generation == expected, recordPreparationFailure(error, keys: [key]) else { return }
@@ -1153,6 +1172,7 @@ private extension CommissionOfflineStore {
 
     private func recordSyncFailure(_ error: Error, index: Int) {
         let operation = snapshot.operations[index]
+        snapshot.operations[index].httpStatus = (error as? APIError)?.httpStatusCode
         if case APIError.unauthorized = error { authenticationRetryAfter = Date().addingTimeInterval(30) }
         if case APIError.serverStatus(let status, let details) = error {
             let problem = details.data(using: .utf8).flatMap { try? CommissionOfflineJSON.object($0) }
@@ -1372,7 +1392,13 @@ extension CommissionOfflineStore {
             return SynchronizationPreparationIssue(
                 id: key, title: title,
                 messages: Array(Set(paths.compactMap { snapshot.preparationErrors[$0] })).sorted(), paths: paths,
-                entityID: entityID, createdAt: paths.compactMap { snapshot.preparationErrorDates?[$0] }.min()
+                entityID: entityID, createdAt: paths.compactMap { snapshot.preparationErrorDates?[$0] }.min(),
+                requests: paths.flatMap { key -> [SynchronizationRequest] in
+                    let resource = SynchronizationRequest(method: "GET", path: resourceForKey(key).path)
+                    guard let request = snapshot.preparationRequests?[key] else { return resource.map { [$0] } ?? [] }
+                    if request.method == "GET", request.path == resource?.path { return [request] }
+                    return [resource, request].compactMap { $0 }
+                }
             )
         }
     }
