@@ -186,8 +186,8 @@ struct MyTimeView: View {
                     Task { await deleteFreeTime(entry) }
                 }
                 Button("Abbrechen", role: .cancel) { freeEntryToDelete = nil }
-            } message: { _ in
-                Text("Die freie Zeitbuchung wird endgültig gelöscht. Die Löschung wird im Backend protokolliert.")
+            } message: { entry in
+                Text("\(entry.taskTemplate?.displayTitle ?? "Freie Zeit") am \(Formatters.dateText(entry.serviceDate)) · \(WorkTimeText.duration(entry.minutes)) wird endgültig gelöscht.")
             }
             .alert(
                 "Fehler",
@@ -596,6 +596,7 @@ private struct FreeTimeEntryFormView: View {
                 Button("Abbrechen") {
                     dismiss()
                 }
+                .disabled(isSaving)
             }
 
             ToolbarItem(
