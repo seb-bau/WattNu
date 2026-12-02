@@ -1108,7 +1108,7 @@ struct CommissionPreparationTests {
         #expect(requests.contains { $0.path == invalid && $0.method == "GET" && $0.httpStatus == 400 })
         #expect(requests.contains { $0.path == config && $0.method == "GET" && $0.httpStatus == 503 })
         store.stop()
-        let reopened = CommissionOfflineStore(storageDirectory: fixture.directory)
+        let reopened = CommissionOfflineStore(storageDirectory: fixture.directory, session: fixture.session)
         reopened.setActive(false)
         defer { reopened.stop() }
         try reopened.bind(user: user, baseURL: baseURL, token: fixture.token)
