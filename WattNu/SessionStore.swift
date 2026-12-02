@@ -55,6 +55,14 @@ final class SessionStore: ObservableObject {
     var completedCommissionTimeDays: Int {
         mobileConfig?.completedCommissionTimeDays ?? 0
     }
+
+    var allowFreeTimeChanges: Bool {
+        mobileConfig?.allowFreeTimeChanges ?? false
+    }
+
+    var freeTimeChangeDays: Int {
+        mobileConfig?.freeTimeChangeDays ?? 0
+    }
     
     var showServiceTargetTimes: Bool {
         mobileConfig?.showServiceTargetTimes ?? true

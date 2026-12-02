@@ -13,6 +13,9 @@ struct MyTimeView: View {
     @State private var errorMessage: String?
     @State private var isEditorPresented = false
     @State private var isMonthPresented = false
+    @State private var editingFreeEntry: MyTimeEntry?
+    @State private var freeEntryToDelete: MyTimeEntry?
+    @State private var deletingFreeEntryId: Int?
     @State private var loadRequestID: UUID?
 
     var body: some View {
@@ -132,6 +135,7 @@ struct MyTimeView: View {
             .refreshForCommissionChanges { await loadSummary() }
             .task(id: navigation.selectedTab == .times ? selectedDate : nil) {
                 if navigation.selectedTab == .times {
+                    await session.loadMobileConfig()
                     await loadSummary(refresh: true)
                 }
             }
@@ -160,6 +164,30 @@ struct MyTimeView: View {
                     }
                 }
                 .environmentObject(session)
+            }
+            .sheet(item: $editingFreeEntry) { entry in
+                NavigationStack {
+                    FreeTimeEntryFormView(initialDate: selectedDate, editingEntry: entry) { savedDate in
+                        editingFreeEntry = nil
+                        showDay(savedDate)
+                    }
+                }
+                .environmentObject(session)
+            }
+            .confirmationDialog(
+                "Freie Zeitbuchung löschen?",
+                isPresented: Binding(
+                    get: { freeEntryToDelete != nil },
+                    set: { if !$0 { freeEntryToDelete = nil } }
+                ), titleVisibility: .visible, presenting: freeEntryToDelete
+            ) { entry in
+                Button("Löschen", role: .destructive) {
+                    freeEntryToDelete = nil
+                    Task { await deleteFreeTime(entry) }
+                }
+                Button("Abbrechen", role: .cancel) { freeEntryToDelete = nil }
+            } message: { _ in
+                Text("Die freie Zeitbuchung wird endgültig gelöscht. Die Löschung wird im Backend protokolliert.")
             }
             .alert(
                 "Fehler",
@@ -294,6 +322,43 @@ struct MyTimeView: View {
             }
         } else {
             entryContent(entry)
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) { freeTimeActions(entry) }
+                .contextMenu { freeTimeActions(entry) }
+        }
+    }
+
+    private func canChangeFreeTime(_ entry: MyTimeEntry) -> Bool {
+        deletingFreeEntryId == nil && entry.allowsFreeTimeChanges(
+            enabled: session.allowFreeTimeChanges, maxDays: session.freeTimeChangeDays
+        )
+    }
+
+    @ViewBuilder
+    private func freeTimeActions(_ entry: MyTimeEntry) -> some View {
+        if canChangeFreeTime(entry) {
+            Button("Bearbeiten", systemImage: "pencil") {
+                editingFreeEntry = entry
+            }
+            .tint(.blue)
+            Button("Löschen", systemImage: "trash", role: .destructive) {
+                freeEntryToDelete = entry
+            }
+        }
+    }
+
+    private func deleteFreeTime(_ entry: MyTimeEntry) async {
+        guard deletingFreeEntryId == nil else { return }
+        guard canChangeFreeTime(entry) else {
+            errorMessage = "Die Bearbeitung freier Zeiten ist deaktiviert oder die Änderungsfrist ist abgelaufen."
+            return
+        }
+        deletingFreeEntryId = entry.id
+        defer { deletingFreeEntryId = nil }
+        do {
+            try await session.apiClient.deleteFreeTimeEntry(entryId: entry.id, serviceDate: entry.serviceDate)
+            await loadSummary(refresh: true)
+        } catch {
+            if !error.isRequestCancellation { errorMessage = error.localizedDescription }
         }
     }
 
@@ -446,6 +511,7 @@ private struct FreeTimeEntryFormView: View {
     @ObservedObject private var preferences = UserPreferencesStore.shared
 
     let onSaved: (Date) -> Void
+    let editingEntry: MyTimeEntry?
 
     @State private var tasks: [TimeTask] = []
     @State private var selectedTaskId: Int?
@@ -458,12 +524,15 @@ private struct FreeTimeEntryFormView: View {
 
     init(
         initialDate: Date,
+        editingEntry: MyTimeEntry? = nil,
         onSaved: @escaping (Date) -> Void
     ) {
         self.onSaved = onSaved
-        _serviceDate = State(
-            initialValue: initialDate
-        )
+        self.editingEntry = editingEntry
+        _serviceDate = State(initialValue: editingEntry.flatMap { Formatters.dateFromApiDate($0.serviceDate) } ?? initialDate)
+        _selectedTaskId = State(initialValue: editingEntry?.taskTemplate?.id)
+        _hoursText = State(initialValue: editingEntry.map { WorkTimeText.hoursInput($0.minutes) } ?? "")
+        _note = State(initialValue: editingEntry?.note ?? "")
     }
 
     var body: some View {
@@ -517,7 +586,8 @@ private struct FreeTimeEntryFormView: View {
                 }
             }
         }
-        .navigationTitle("Freie Zeit erfassen")
+        .navigationTitle(editingEntry == nil ? "Freie Zeit erfassen" : "Freie Zeit bearbeiten")
+        .interactiveDismissDisabled(isSaving)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(
@@ -592,9 +662,12 @@ private struct FreeTimeEntryFormView: View {
 
         do {
             let loadedTasks = try await session.apiClient.fetchFreeTimeTasks()
-            tasks = TimeTask.sortedForFreeTime(loadedTasks)
-
-            selectedTaskId = preferences.preferredFreeTimeTask(in: tasks)
+            var availableTasks = loadedTasks
+            if let original = editingEntry?.taskTemplate, !availableTasks.contains(where: { $0.id == original.id }) {
+                availableTasks.append(original)
+            }
+            tasks = TimeTask.sortedForFreeTime(availableTasks)
+            selectedTaskId = editingEntry?.taskTemplate?.id ?? preferences.preferredFreeTimeTask(in: tasks)
         } catch {
             if error.isRequestCancellation {
                 return
@@ -619,13 +692,20 @@ private struct FreeTimeEntryFormView: View {
         }
 
         do {
-            _ = try await session.apiClient
-                .addFreeTimeEntry(
-                    taskTemplateId: selectedTaskId,
-                    serviceDate: serviceDate,
-                    minutes: parsedMinutes,
-                    note: note
+            if let editingEntry {
+                guard editingEntry.allowsFreeTimeChanges(enabled: session.allowFreeTimeChanges, maxDays: session.freeTimeChangeDays) else {
+                    errorMessage = "Die Bearbeitung freier Zeiten ist deaktiviert oder die Änderungsfrist ist abgelaufen."
+                    return
+                }
+                _ = try await session.apiClient.updateFreeTimeEntry(
+                    entryId: editingEntry.id, previousServiceDate: editingEntry.serviceDate,
+                    taskTemplateId: selectedTaskId, serviceDate: serviceDate, minutes: parsedMinutes, note: note
                 )
+            } else {
+                _ = try await session.apiClient.addFreeTimeEntry(
+                    taskTemplateId: selectedTaskId, serviceDate: serviceDate, minutes: parsedMinutes, note: note
+                )
+            }
 
             onSaved(serviceDate)
         } catch {

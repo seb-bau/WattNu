@@ -15,6 +15,10 @@ enum Formatters {
     }()
 
     static func timeRecordingDaysSinceCompletion(_ value: String?, at date: Date) -> Int? {
+        timeRecordingDaysSince(value, at: date)
+    }
+
+    static func timeRecordingDaysSince(_ value: String?, at date: Date) -> Int? {
         guard let completed = appointmentDate(from: value) else { return nil }
         return timeRecordingCalendar.dateComponents(
             [.day], from: timeRecordingCalendar.startOfDay(for: completed),

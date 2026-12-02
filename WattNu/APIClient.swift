@@ -1089,9 +1089,39 @@ final class APIClient {
                 )
             )
 
+        try? commissionStore?.invalidateMyTime(serviceDates: [response.item.serviceDate])
         return response.item
     }
     
+    func updateFreeTimeEntry(
+        entryId: Int,
+        previousServiceDate: String,
+        taskTemplateId: Int,
+        serviceDate: Date,
+        minutes: Int,
+        note: String?
+    ) async throws -> MyTimeEntry {
+        try requireToken()
+        let response: ItemResponse<MyTimeEntry> = try await send(
+            path: "/api/my-time/free/\(entryId)", method: "PATCH",
+            body: FreeTimeEntryRequest(
+                taskTemplateId: taskTemplateId,
+                serviceDate: Formatters.apiDateText(serviceDate), minutes: minutes,
+                note: note?.trimmingCharacters(in: .whitespacesAndNewlines)
+            )
+        )
+        try? commissionStore?.invalidateMyTime(serviceDates: [previousServiceDate, response.item.serviceDate])
+        return response.item
+    }
+
+    func deleteFreeTimeEntry(entryId: Int, serviceDate: String) async throws {
+        try requireToken()
+        let _: EmptyResponse = try await send(
+            path: "/api/my-time/free/\(entryId)", method: "DELETE", body: EmptyRequest()
+        )
+        try? commissionStore?.invalidateMyTime(serviceDates: [serviceDate])
+    }
+
     func fetchSafetyInspectionUsersRemote() async throws -> [AppUser] {
         try requireToken()
 
