@@ -14,6 +14,8 @@ struct MobileConfig: Codable, Equatable {
     let timeComponentsEnabled: Bool?
     let allowTimeOnCompletedCommissions: Bool?
     let completedCommissionTimeDays: Int?
+    let allowFreeTimeChanges: Bool?
+    let freeTimeChangeDays: Int?
     let showServiceTargetTimes: Bool?
     let showWorkTimeTargetTimes: Bool?
 
@@ -23,6 +25,8 @@ struct MobileConfig: Codable, Equatable {
         case timeComponentsEnabled = "time_components_enabled"
         case allowTimeOnCompletedCommissions = "allow_time_on_completed_commissions"
         case completedCommissionTimeDays = "completed_commission_time_days"
+        case allowFreeTimeChanges = "allow_free_time_changes"
+        case freeTimeChangeDays = "free_time_change_days"
         case showServiceTargetTimes = "show_service_target_times"
         case showWorkTimeTargetTimes = "show_work_time_target_times"
     }
@@ -1492,6 +1496,7 @@ struct MyTimeEntry: Decodable, Identifiable {
     let safetyInspection: MyTimeSafetyInspection?
     let isFreeTime: Bool
     let canEdit: Bool?
+    let createdAt: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -1503,7 +1508,16 @@ struct MyTimeEntry: Decodable, Identifiable {
         case safetyInspection = "safety_inspection"
         case isFreeTime = "is_free_time"
         case canEdit = "can_edit"
+        case createdAt = "created_at"
     }
+
+    func allowsFreeTimeChanges(enabled: Bool, maxDays: Int = 0, at date: Date = Date()) -> Bool {
+        guard enabled, isFreeTime, commission == nil, safetyInspection == nil, canEdit == true else { return false }
+        if maxDays <= 0 { return true }
+        guard let days = Formatters.timeRecordingDaysSince(createdAt, at: date) else { return false }
+        return days <= maxDays
+    }
+
 }
 
 struct MyTimeCommission: Decodable, Hashable {

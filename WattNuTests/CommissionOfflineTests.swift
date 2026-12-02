@@ -8,6 +8,21 @@ struct CommissionOfflineTests {
     private let baseURL = URL(string: "https://example.invalid")!
     private let user = AppUser(id: 1, email: "one@example.invalid", displayName: "One", craftsmanErpId: nil, isAdmin: false, isForeman: false)
 
+    @Test func invalidatingFreeTimeDaysKeepsQueuedCommissionBookingsAndOtherResources() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try fixture(directory)
+        defer { store.stop() }
+        _ = try await book(store)
+        let queuedIDs = store.snapshot.operations.map(\.id)
+        let commission = store.snapshot.resources["/api/commissions/10"]
+        try store.invalidateMyTime(serviceDates: ["2026-11-10"])
+        let dayKey = CommissionOfflineResource.key("/api/my-time", [CommissionOfflineQuery(name: "date", value: "2026-11-10")])
+        #expect(store.snapshot.resources[dayKey] == nil)
+        #expect(store.snapshot.operations.map(\.id) == queuedIDs)
+        #expect(store.snapshot.resources["/api/commissions/10"]?.data == commission?.data)
+    }
+
     private func fixture(_ directory: URL, otherUserTime: Bool = false, acknowledge: Bool = false, status: String = "in_progress", allowOnCompleted: Bool? = nil, profile: String? = nil, maxDays: Int = 0, completedAt: String? = nil) throws -> CommissionOfflineStore {
         var snapshot = CommissionOfflineSnapshot()
         let userData = try CommissionOfflineJSON.object(JSONEncoder().encode(user))

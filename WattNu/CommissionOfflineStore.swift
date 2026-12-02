@@ -123,6 +123,17 @@ final class CommissionOfflineStore: ObservableObject {
         transport != nil && user != nil && rootURL != nil
     }
 
+    func invalidateMyTime(serviceDates: Set<String>) throws {
+        guard hasBoundSession else { return }
+        dataEpoch += 1
+        for date in serviceDates {
+            let key = CommissionOfflineResource.key("/api/my-time", [CommissionOfflineQuery(name: "date", value: date)])
+            snapshot.resources[key] = nil
+            if !snapshot.preparation.contains(key) { snapshot.preparation.append(key) }
+        }
+        try persist()
+    }
+
     func handles(path: String, method: String) -> Bool {
         if path.hasPrefix("offline-commission-photo/") { return true }
         if path.hasPrefix("/api/commissions") || path == Self.objectSearchPath { return true }
