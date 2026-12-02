@@ -7,6 +7,61 @@ struct SynchronizationReportTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private let baseURL = URL(string: "https://example.invalid")!
 
+    @Test func requestDetailsDistinguishReadReceiptsAndExcludeQueriesAndBodies() throws {
+        var operation = CommissionOfflineOperation(
+            path: "/api/commissions/10/infos/read", method: "POST",
+            body: Data("{\"private\":\"message body\"}".utf8), contentType: "application/json", bodyFilename: nil,
+            localResponse: Data("{}".utf8), localID: -1, createdAt: now
+        )
+        operation.error = "Die Lesebestätigung wurde abgelehnt."
+        operation.httpStatus = 403
+        #expect(operation.title == "Lesebestätigung")
+        let item = SynchronizationItem(operation: operation)
+        let entry = try #require(SynchronizationReportEntry(item: item, module: "commissions", now: now))
+        #expect(entry.requests.first?.method == "POST")
+        #expect(entry.requests.first?.path == operation.path)
+        #expect(entry.requests.first?.httpStatus == 403)
+        let data = try JSONEncoder().encode(entry)
+        let payload = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let request = try #require((payload["requests"] as? [[String: Any]])?.first)
+        #expect(request["http_status"] as? Int == 403)
+        #expect(!String(decoding: data, as: UTF8.self).contains("message body"))
+        operation.path = "/api/commissions/10/infos"
+        #expect(operation.title == "Vorgangsinformation")
+        operation.httpStatus = nil
+        #expect(SynchronizationItem(operation: operation).requests.first?.httpStatus == nil)
+        let sanitized = try #require(SynchronizationRequest(method: "GET", path: "/api/time-tasks/search?private=value#fragment", httpStatus: 404))
+        #expect(sanitized.path == "/api/time-tasks/search")
+    }
+
+    @Test func groupedRequestDetailsAreBoundedAndKeepTheBatchFailureBeforeUnknownStatuses() throws {
+        var requests = (1...25).compactMap { SynchronizationRequest(method: "GET", path: "/api/commissions/\($0)/time") }
+        let batch = try #require(SynchronizationRequest(method: "POST", path: "/api/mobile/offline-data", httpStatus: 400))
+        requests.append(contentsOf: [batch, batch])
+        let issue = SynchronizationPreparationIssue(id: "group", title: "Daten konnten nicht aktualisiert werden", messages: ["Abruf abgelehnt"], paths: [], entityID: nil, createdAt: now, requests: requests)
+        let entry = SynchronizationReportEntry(issue: issue)
+        #expect(entry.totalRequests == 26)
+        #expect(entry.requests.count == 20)
+        #expect(entry.requests.first == batch)
+        #expect(entry.requests.dropFirst().allSatisfy { $0.httpStatus == nil })
+        let encoded = try JSONEncoder().encode(entry)
+        let payload = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(payload["total_requests"] as? Int == 26)
+        #expect((payload["requests"] as? [Any])?.count == 20)
+    }
+
+    @Test func malformedRequestDetailsAreOmittedWithoutInventingAStatusForOldQueues() throws {
+        for path in ["https://example.invalid/api/commissions", "/admin/users", "/api/commissions\n", "/api/commissions\\10", "/api/" + String(repeating: "a", count: 513)] {
+            #expect(SynchronizationRequest(method: "GET", path: path, httpStatus: 404) == nil)
+        }
+        #expect(SynchronizationRequest(method: "TRACE", path: "/api/commissions") == nil)
+        #expect(SynchronizationRequest(method: "GET", path: "/api/commissions", httpStatus: 600) == nil)
+        let item = SynchronizationItem(id: "old", entityID: 10, title: "Zeitbuchung", createdAt: now, error: "Bitte prüfen", details: nil)
+        let entry = try #require(SynchronizationReportEntry(item: item, module: "commissions", now: now))
+        #expect(entry.requests.isEmpty)
+        #expect(entry.totalRequests == 0)
+    }
+
     @Test func aFreshCompletionIsOmittedAndAnOlderWaitingEntryHasNoError() throws {
         let fresh = SynchronizationItem(
             id: "fresh", entityID: 10, title: "Auftrag abschließen", createdAt: now,

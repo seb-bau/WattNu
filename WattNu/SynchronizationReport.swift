@@ -1,6 +1,28 @@
 import CryptoKit
 import Foundation
 
+struct SynchronizationRequest: Codable, Hashable {
+    let method: String
+    let path: String
+    let httpStatus: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case method, path
+        case httpStatus = "http_status"
+    }
+
+    init?(method: String, path: String, httpStatus: Int? = nil) {
+        let safePath = String(path.prefix(while: { $0 != "?" && $0 != "#" }))
+        guard ["GET", "POST", "PATCH", "DELETE"].contains(method),
+              safePath.hasPrefix("/api/"), safePath.count <= 512,
+              !safePath.contains("\\"), safePath.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }),
+              httpStatus.map({ (100...599).contains($0) }) ?? true else { return nil }
+        self.method = method
+        self.path = safePath
+        self.httpStatus = httpStatus
+    }
+}
+
 extension SynchronizationItem {
     init(operation: CommissionOfflineOperation) {
         self.init(
@@ -10,7 +32,11 @@ extension SynchronizationItem {
             createdAt: operation.createdAt,
             error: operation.error,
             details: operation.errorDetails.flatMap { String(data: $0, encoding: .utf8) },
-            errorCode: operation.errorCode
+            errorCode: operation.errorCode,
+            requests: SynchronizationRequest(
+                method: operation.method, path: operation.path,
+                httpStatus: operation.error == nil ? nil : operation.httpStatus
+            ).map { [$0] } ?? []
         )
     }
 }
@@ -22,12 +48,15 @@ struct SynchronizationReportEntry: Encodable {
     let createdAt: String?
     let error: String?
     let errorCode: String?
+    let requests: [SynchronizationRequest]
+    let totalRequests: Int
 
     enum CodingKeys: String, CodingKey {
-        case module, title, error
+        case module, title, error, requests
         case entityID = "entity_id"
         case createdAt = "created_at"
         case errorCode = "error_code"
+        case totalRequests = "total_requests"
     }
 
     init?(item: SynchronizationItem, module: String, now: Date) {
@@ -38,6 +67,9 @@ struct SynchronizationReportEntry: Encodable {
         createdAt = item.createdAt.ISO8601Format()
         error = item.error.map { Self.errorSummary($0, details: item.details) }
         errorCode = error == nil ? nil : item.errorCode.map { String($0.prefix(64)) }
+        let uniqueRequests = Self.sortedRequests(item.requests)
+        totalRequests = uniqueRequests.count
+        requests = Array(uniqueRequests.prefix(20))
     }
 
     init(issue: SynchronizationPreparationIssue) {
@@ -47,6 +79,16 @@ struct SynchronizationReportEntry: Encodable {
         createdAt = issue.createdAt?.ISO8601Format()
         error = Self.errorSummary(issue.messages.joined(separator: " · "))
         errorCode = nil
+        let uniqueRequests = Self.sortedRequests(issue.requests)
+        totalRequests = uniqueRequests.count
+        requests = Array(uniqueRequests.prefix(20))
+    }
+
+    private static func sortedRequests(_ requests: [SynchronizationRequest]) -> [SynchronizationRequest] {
+        Set(requests).sorted {
+            if ($0.httpStatus != nil) != ($1.httpStatus != nil) { return $0.httpStatus != nil }
+            return ($0.path, $0.method, $0.httpStatus ?? 0) < ($1.path, $1.method, $1.httpStatus ?? 0)
+        }
     }
 
     private static func errorSummary(_ message: String, details: String? = nil) -> String {

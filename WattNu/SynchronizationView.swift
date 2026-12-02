@@ -8,6 +8,7 @@ struct SynchronizationItem: Identifiable {
     let error: String?
     let details: String?
     var errorCode: String? = nil
+    var requests: [SynchronizationRequest] = []
 }
 
 private struct CommissionOfflineRefreshModifier: ViewModifier {
@@ -107,7 +108,7 @@ struct SynchronizationView: View {
                         }
                         ForEach(issue.messages, id: \.self) { text in Text(text).font(.footnote) }
                         DisclosureGroup("Technische Details") {
-                            ForEach(issue.paths, id: \.self) { path in Text(path).font(.caption).textSelection(.enabled) }
+                            requestDetails(issue.requests)
                         }
                     }
                 }
@@ -197,6 +198,9 @@ struct SynchronizationView: View {
                 if let details = item.details, !details.isEmpty {
                     DisclosureGroup("Details") { Text(details).font(.caption).textSelection(.enabled) }
                 }
+                if !item.requests.isEmpty {
+                    DisclosureGroup("Technische Details") { requestDetails(item.requests) }
+                }
                 if !["commission_unavailable", "commission_closed", "local_dependency_discarded", "operation_reused"].contains(item.errorCode ?? "") {
                     let retry = Resolution(id: item.id, entityID: item.entityID, module: module, keepLocal: true, errorCode: item.errorCode)
                     Button(confirmationLabel(retry)) { resolution = retry }
@@ -211,5 +215,17 @@ struct SynchronizationView: View {
             }
         }
         .disabled(isResolving || (module == "commissions" ? !commissions.canResolve(groupID: item.entityID) : inspections.isSyncing))
+    }
+
+    @ViewBuilder
+    private func requestDetails(_ requests: [SynchronizationRequest]) -> some View {
+        ForEach(Array(requests.enumerated()), id: \.offset) { _, request in
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(request.method) \(request.path)").textSelection(.enabled)
+                Text(request.httpStatus.map { "HTTP \($0)" } ?? "HTTP-Status nicht erfasst")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.caption)
+        }
     }
 }

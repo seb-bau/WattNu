@@ -45,6 +45,7 @@ struct CommissionOfflineOperation: Codable, Identifiable {
     let createdAt: Date
     var error: String?
     var errorDetails: Data?
+    var httpStatus: Int? = nil
     var attempts = 0
     var retryAfter: Date?
     var blocked = false
@@ -95,6 +96,7 @@ struct CommissionOfflineOperation: Codable, Identifiable {
         if path.contains("/materials") { return "Materialbuchung" }
         if path.contains("/photos") { return "Foto" }
         if path.contains("/appointments") { return "Termin" }
+        if path.hasSuffix("/infos/read") { return "Lesebestätigung" }
         if path.contains("/infos") { return "Vorgangsinformation" }
         if path.hasSuffix("/start") { return "Auftrag starten" }
         if path.hasSuffix("/reject") { return "Auftrag ablehnen" }
@@ -109,6 +111,7 @@ struct CommissionOfflineSnapshot: Codable {
     var preparation: [String] = []
     var preparationErrors: [String: String] = [:]
     var preparationErrorDates: [String: Date]?
+    var preparationRequests: [String: SynchronizationRequest]?
     var suspendedPreparationKeys: Set<String>?
     var lastOperations: [String: String] = [:]
     var idMappings: [String: Int] = [:]
@@ -126,6 +129,7 @@ struct SynchronizationPreparationIssue: Identifiable {
     let paths: [String]
     let entityID: Int?
     let createdAt: Date?
+    var requests: [SynchronizationRequest] = []
 }
 
 enum CommissionOfflineJSON {

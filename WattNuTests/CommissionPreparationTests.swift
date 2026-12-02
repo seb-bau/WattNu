@@ -634,6 +634,7 @@ struct CommissionPreparationTests {
         let data = try CommissionOfflineJSON.data(["resources": [:], "operations": [], "media": [:], "preparation": [], "preparationErrors": [:], "lastOperations": [:], "idMappings": [:], "nextID": -1])
         let snapshot = try JSONDecoder().decode(CommissionOfflineSnapshot.self, from: data)
         #expect(snapshot.unavailableCommissionIDs == nil)
+        #expect(snapshot.preparationRequests == nil)
         #expect(snapshot.operations.isEmpty)
     }
 
@@ -1076,6 +1077,87 @@ struct CommissionPreparationTests {
         #expect(store.snapshot.preparationErrors.isEmpty)
         #expect(fixture.scenario.count(key) == 2)
         #expect(fixture.scenario.count("/api/my-time?date=" + second) == 1)
+    }
+
+    @Test func aBadResourceAndFailedConfigurationKeepSuccessfulReadsAndPersistPreciseDiagnostics() async throws {
+        let invalid = "/api/obsolete-resource"
+        let valid = "/api/time-tasks"
+        let config = "/api/mobile/config"
+        let batch = "/api/mobile/offline-data"
+        let fixture = try fixture(dates: [], preparation: [invalid, valid, config])
+        defer { fixture.close() }
+        let response = try CommissionOfflineJSON.data(["items": [
+            ["path": invalid, "query": [], "status": 400, "payload": ["code": "invalid_resource", "message": "Dieser Datenbereich ist nicht freigegeben."]],
+            ["path": valid, "query": [], "status": 200, "payload": ["items": []]],
+        ]])
+        fixture.scenario.setReplies([.response(200, response)], for: batch)
+        fixture.scenario.setReplies([
+            .response(503, try CommissionOfflineJSON.data(["message": "Einstellungen vorübergehend nicht verfügbar."])),
+            .response(200, try CommissionOfflineJSON.data(["password_login_enabled": true])),
+        ], for: config)
+        let store = fixture.store
+        store.setActive(true)
+        try await waitUntil { store.snapshot.preparationErrors.count == 2 }
+        #expect(store.snapshot.resources[valid] != nil)
+        #expect(store.snapshot.preparationErrors[valid] == nil)
+        #expect(Set(store.snapshot.preparation) == Set([invalid, config]))
+        #expect(store.snapshot.preparationRequests?[invalid]?.httpStatus == 400)
+        #expect(store.snapshot.preparationRequests?[config]?.httpStatus == 503)
+        #expect(store.snapshot.preparationRequests?[config]?.path == config)
+        let requests = store.preparationIssues.flatMap(\.requests)
+        #expect(requests.contains { $0.path == invalid && $0.method == "GET" && $0.httpStatus == 400 })
+        #expect(requests.contains { $0.path == config && $0.method == "GET" && $0.httpStatus == 503 })
+        store.stop()
+        let reopened = CommissionOfflineStore(storageDirectory: fixture.directory)
+        reopened.setActive(false)
+        defer { reopened.stop() }
+        try reopened.bind(user: user, baseURL: baseURL, token: fixture.token)
+        #expect(reopened.snapshot.preparationRequests?[invalid]?.httpStatus == 400)
+        #expect(reopened.snapshot.preparationRequests?[config]?.httpStatus == 503)
+        fixture.scenario.setReplies([.response(200, try resourceResponse(path: invalid, payload: ["items": []]))], for: batch)
+        reopened.setActive(true)
+        try await waitUntil { reopened.snapshot.preparation.isEmpty }
+        #expect(reopened.snapshot.preparationErrors.isEmpty)
+        #expect(reopened.snapshot.preparationRequests?.isEmpty != false)
+        #expect(reopened.snapshot.resources[valid] != nil)
+    }
+
+    @Test func aRejectedBatchIsReportedAsTheBatchRequestInsteadOfInventingIndividualStatuses() async throws {
+        let paths = ["/api/time-tasks", "/api/appointment-windows"]
+        let fixture = try fixture(dates: [], preparation: paths)
+        defer { fixture.close() }
+        let batch = "/api/mobile/offline-data"
+        fixture.scenario.setReplies([.response(400, try CommissionOfflineJSON.data(["message": "Dieser Datenbereich ist nicht freigegeben."]))], for: batch)
+        fixture.store.setActive(true)
+        try await waitUntil { fixture.store.snapshot.preparationErrors.count == 2 }
+        for issue in fixture.store.preparationIssues {
+            #expect(issue.requests.contains { $0.path == batch && $0.method == "POST" && $0.httpStatus == 400 })
+            #expect(issue.requests.contains { paths.contains($0.path) && $0.method == "GET" && $0.httpStatus == nil })
+        }
+    }
+
+    @Test func failedWritesKeepTheirStatusAndOriginalPayloadAcrossRestarts() async throws {
+        var operation = CommissionOfflineOperation(
+            path: "/api/commissions/10/reject", method: "POST", body: try CommissionOfflineJSON.data(["reason": "Rückfrage"]),
+            contentType: "application/json", bodyFilename: nil, localResponse: Data("{}".utf8), localID: -1, createdAt: Date()
+        )
+        operation.scopedDependencies = true
+        let fixture = try fixture(dates: [], operations: [operation])
+        defer { fixture.close() }
+        fixture.scenario.setReplies([.response(409, try CommissionOfflineJSON.data(["code": "commission_closed", "message": "Der Auftrag wurde storniert."]))], for: "/api/mobile/offline-operations")
+        fixture.store.setActive(true)
+        try await waitUntil { fixture.store.snapshot.operations.first?.blocked == true }
+        #expect(fixture.store.snapshot.operations.first?.httpStatus == 409)
+        #expect(fixture.store.snapshot.operations.first?.body == operation.body)
+        fixture.store.stop()
+        let reopened = CommissionOfflineStore(storageDirectory: fixture.directory)
+        reopened.setActive(false)
+        defer { reopened.stop() }
+        try reopened.bind(user: user, baseURL: baseURL, token: fixture.token)
+        let restored = try #require(reopened.snapshot.operations.first)
+        #expect(restored.httpStatus == 409)
+        #expect(restored.body == operation.body)
+        #expect(SynchronizationItem(operation: restored).requests.first?.httpStatus == 409)
     }
 
     @Test func offlinePreparationShowsOneConnectionMessageAndRecovers() async throws {
