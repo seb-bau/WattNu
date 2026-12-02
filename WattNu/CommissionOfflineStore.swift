@@ -570,7 +570,7 @@ final class CommissionOfflineStore: ObservableObject {
                         visibleValue = object
                     }
                     if var object = visibleValue as? [String: Any], let error = object["sync_error"] as? String, !error.isEmpty {
-                        setPreparationError(error, for: key)
+                        setPreparationError(error, for: key, request: SynchronizationRequest(method: "GET", path: path, httpStatus: status))
                         if !snapshot.preparation.contains(key) { snapshot.preparation.append(key) }
                         object["sync_error"] = NSNull()
                         visibleValue = object

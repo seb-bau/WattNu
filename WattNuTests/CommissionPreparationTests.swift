@@ -1122,6 +1122,19 @@ struct CommissionPreparationTests {
         #expect(reopened.snapshot.resources[valid] != nil)
     }
 
+    @Test func aServerSideLoadErrorKeepsItsSuccessfulHTTPStatusAndReturnedData() async throws {
+        let path = "/api/time-tasks"
+        let fixture = try fixture(dates: [], preparation: [path])
+        defer { fixture.close() }
+        let payload: [String: Any] = ["items": [], "sync_error": "Weitere Daten konnten nicht nachgeladen werden."]
+        fixture.scenario.setReplies([.response(200, try resourceResponse(path: path, payload: payload))], for: "/api/mobile/offline-data")
+        fixture.store.setActive(true)
+        try await waitUntil { fixture.store.snapshot.preparationErrors[path] != nil }
+        #expect(fixture.store.snapshot.resources[path] != nil)
+        #expect(fixture.store.snapshot.preparationRequests?[path]?.httpStatus == 200)
+        #expect(fixture.store.preparationIssues.first?.requests.first?.path == path)
+    }
+
     @Test func aRejectedBatchIsReportedAsTheBatchRequestInsteadOfInventingIndividualStatuses() async throws {
         let paths = ["/api/time-tasks", "/api/appointment-windows"]
         let fixture = try fixture(dates: [], preparation: paths)
