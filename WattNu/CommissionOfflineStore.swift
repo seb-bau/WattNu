@@ -33,6 +33,7 @@ final class CommissionOfflineStore: ObservableObject {
     private var preparationTask: Task<Void, Never>?
     private var timerTask: Task<Void, Never>?
     private var refreshTasks: [String: Task<Void, Never>] = [:]
+    private var shutdownTask: Task<Void, Never>?
     private var recentObjectSearches: [String: CommissionOfflineResource] = [:]
     private let monitor = NWPathMonitor()
     private let storageDirectory: URL?
@@ -98,7 +99,10 @@ final class CommissionOfflineStore: ObservableObject {
         resume()
     }
 
-    func stop() {
+    @discardableResult
+    func stop() -> Task<Void, Never> {
+        let pendingTasks = Array(syncTasks.values) + Array(refreshTasks.values)
+            + [preparationTask, timerTask, shutdownTask].compactMap { $0 }
         generation += 1
         for task in syncTasks.values { task.cancel() }
         preparationTask?.cancel(); timerTask?.cancel()
@@ -112,6 +116,11 @@ final class CommissionOfflineStore: ObservableObject {
         transport = nil; user = nil; rootURL = nil; accountKey = nil
         isSyncing = false; message = ""; preparationMessage = ""; deliveryIssues = []
         revision += 1
+        let shutdown = Task {
+            for task in pendingTasks { await task.value }
+        }
+        shutdownTask = shutdown
+        return shutdown
     }
 
     func setActive(_ active: Bool) {
@@ -480,7 +489,7 @@ final class CommissionOfflineStore: ObservableObject {
         guard isActive, refreshTasks[key] == nil, !suspendedPreparationKeys.contains(key) else { return }
         let expected = generation
         refreshTasks[key] = Task { [weak self] in
-            guard let self else { return }
+            guard let self, self.generation == expected, !Task.isCancelled else { return }
             defer { if generation == expected { refreshTasks[key] = nil } }
             do { try await refresh([CommissionOfflineResource(path: path, query: query, data: Data(), fetchedAt: .distantPast)]) }
             catch {
