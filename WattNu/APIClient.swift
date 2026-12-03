@@ -1176,14 +1176,11 @@ final class APIClient {
     func fetchSafetyInspectionRemote(
         id: Int
     ) async throws -> SafetyInspectionJob {
-        try requireToken()
-
-        let response: ItemResponse<SafetyInspectionJob> =
-            try await request(
-                path: "/api/safety-inspections/\(id)"
-            )
-
-        return response.item
+        let response = try await fetchInspectionOfflineDetails(ids: [id])
+        guard let job = response.items.first(where: { $0.id == id }) else {
+            throw APIError.invalidResponse
+        }
+        return job
     }
 
     func updateSafetyInspectionResultRemote(
@@ -1222,8 +1219,10 @@ final class APIClient {
     ) async throws -> SafetyInspectionJob {
         try requireToken()
 
+        let current = try await fetchSafetyInspectionRemote(id: jobId)
         let body = SafetyInspectionCompletionRequest(
-            overallNote: overallNote
+            overallNote: overallNote,
+            scopeVersion: current.playground?.scopeVersion
         )
 
         let response: ItemResponse<SafetyInspectionJob> =
@@ -1382,6 +1381,7 @@ final class APIClient {
         }
 
         var request = URLRequest(url: url)
+        request.setValue("1", forHTTPHeaderField: "X-WattNu-Playgrounds")
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
@@ -1460,6 +1460,7 @@ final class APIClient {
         }
 
         var request = URLRequest(url: url)
+        request.setValue("1", forHTTPHeaderField: "X-WattNu-Playgrounds")
         request.httpMethod = method
         request.setValue(
             accept,
@@ -1745,3 +1746,4 @@ extension APIClient {
 private struct InspectionOfflineIDs: Encodable {
     let ids: [Int]
 }
+
