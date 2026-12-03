@@ -66,6 +66,33 @@ struct CommissionPreparationTests {
         ["id": id, "process_erp_id": 1, "body": body, "author_name": "One", "direction": "office", "created_at": "2026-11-12T08:00:00Z", "version": 1, "state": "synced", "mail_state": "not_required", "is_unread": isUnread]
     }
 
+    @Test(arguments: [false, true])
+    func cleanupWaitsForCancelledReadsFromEveryStoreBeforeInvalidatingTheSession(alreadyStopped: Bool) async throws {
+        let date = "2026-11-10"
+        let key = "/api/my-time?date=" + date
+        let fixture = try fixture(dates: [date])
+        defer { fixture.close() }
+        let reopened = fixture.makeStore()
+        reopened.setActive(false)
+        try reopened.bind(user: user, baseURL: baseURL, token: fixture.token)
+        fixture.scenario.hold(key)
+        fixture.store.setActive(true)
+        reopened.setActive(true)
+        try await waitUntil { fixture.scenario.count(key) == 2 && fixture.scenario.hasHeldResponse(key) }
+        if alreadyStopped {
+            fixture.store.stop()
+            reopened.stop()
+        }
+
+        await fixture.close().value
+        fixture.scenario.release(key)
+
+        #expect(fixture.store.snapshot.resources.isEmpty)
+        #expect(reopened.snapshot.resources.isEmpty)
+        #expect(PreparationRegistry.shared.scenario(for: fixture.token) == nil)
+        #expect(!FileManager.default.fileExists(atPath: fixture.directory.path))
+    }
+
     @Test func mobileConfigReloadsTheCurrentPolicyAndPreservesItOffline() async throws {
         let path = "/api/mobile/config"
         let old = CommissionOfflineResource(path: path, query: [], data: try CommissionOfflineJSON.data(["password_login_enabled": true, "allow_time_on_completed_commissions": true]), fetchedAt: Date())
@@ -205,7 +232,7 @@ struct CommissionPreparationTests {
         try await expectMissingCommission(8, client: client)
         #expect(fixture.scenario.count("/api/mobile/offline-data") == 1)
 
-        let reopened = CommissionOfflineStore(storageDirectory: fixture.directory, session: fixture.session)
+        let reopened = fixture.makeStore()
         reopened.setActive(false)
         try reopened.bind(user: user, baseURL: baseURL, token: fixture.token)
         defer { reopened.stop() }
@@ -314,7 +341,7 @@ struct CommissionPreparationTests {
         #expect(fixture.store.snapshot.preparationErrors.isEmpty)
         #expect(fixture.store.snapshot.suspendedPreparationKeys?.contains(media) == true)
         #expect(fixture.store.snapshot.resources["/api/commissions/10"] != nil)
-        let reopened = CommissionOfflineStore(storageDirectory: fixture.directory, session: fixture.session)
+        let reopened = fixture.makeStore()
         reopened.setActive(false)
         try reopened.bind(user: user, baseURL: baseURL, token: fixture.token)
         defer { reopened.stop() }
@@ -1108,7 +1135,7 @@ struct CommissionPreparationTests {
         #expect(requests.contains { $0.path == invalid && $0.method == "GET" && $0.httpStatus == 400 })
         #expect(requests.contains { $0.path == config && $0.method == "GET" && $0.httpStatus == 503 })
         store.stop()
-        let reopened = CommissionOfflineStore(storageDirectory: fixture.directory, session: fixture.session)
+        let reopened = fixture.makeStore()
         reopened.setActive(false)
         defer { reopened.stop() }
         try reopened.bind(user: user, baseURL: baseURL, token: fixture.token)
@@ -1523,18 +1550,42 @@ struct CommissionPreparationTests {
 }
 
 @MainActor
-private struct PreparationFixture {
+private final class PreparationFixture {
     let directory: URL
     let store: CommissionOfflineStore
     let scenario: PreparationScenario
     let token: String
     let session: URLSession
+    private var stores: [CommissionOfflineStore]
+    private var cleanupTask: Task<Void, Never>?
 
-    func close() {
-        store.stop()
-        session.invalidateAndCancel()
-        PreparationRegistry.shared.remove(token)
-        try? FileManager.default.removeItem(at: directory)
+    init(directory: URL, store: CommissionOfflineStore, scenario: PreparationScenario, token: String, session: URLSession) {
+        self.directory = directory
+        self.store = store
+        self.scenario = scenario
+        self.token = token
+        self.session = session
+        stores = [store]
+    }
+
+    func makeStore() -> CommissionOfflineStore {
+        let reopened = CommissionOfflineStore(storageDirectory: directory, session: session)
+        stores.append(reopened)
+        return reopened
+    }
+
+    @discardableResult
+    func close() -> Task<Void, Never> {
+        if let cleanupTask { return cleanupTask }
+        let pendingTasks = stores.map { $0.stop() }
+        let cleanup = Task {
+            for task in pendingTasks { await task.value }
+            session.invalidateAndCancel()
+            PreparationRegistry.shared.remove(token)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        cleanupTask = cleanup
+        return cleanup
     }
 }
 
