@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import WattNu
 
+@MainActor
 struct PlaygroundInspectionTests {
     private func object(level: String, localId: Int? = nil, erpId: Int? = nil) throws -> SafetyInspectionObjectSummary {
         var fields: [String: Any] = [
