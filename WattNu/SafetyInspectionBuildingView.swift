@@ -7,13 +7,16 @@ struct InspectionBuildingId: Hashable {
     let objectId: Int
 
     init(_ object: SafetyInspectionObjectSummary) {
-        if let buildingId = object.buildingErpId
-            ?? (object.level == "building" ? object.erpId : nil) {
+        if object.level == "playground" {
+            level = "playground"
+            objectId = object.identityId
+        } else if let buildingId = object.buildingErpId
+            ?? (object.level == "building" ? object.identityId : nil) {
             level = "building"
             objectId = buildingId
         } else {
             level = object.level
-            objectId = object.erpId
+            objectId = object.identityId
         }
     }
 }
@@ -50,11 +53,12 @@ struct InspectionBuildingGroup: Identifiable {
 
     var title: String {
         let object = representative.object
+        if object.level == "playground", let location = object.location { return location }
         let address = (object.address ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         return address.isEmpty
-            ? "\(object.levelLabel) \(object.buildingIdnum ?? String(object.erpId))"
+            ? "\(object.levelLabel) \(object.buildingIdnum ?? String(object.identityId))"
             : address
     }
 
@@ -157,6 +161,7 @@ struct InspectionBuildingView: View {
         var title: String {
             let object = jobs[0].object
 
+            if object.level == "playground" { return object.location ?? "Spielplatz" }
             if object.level == "building" {
                 return "Haus / Allgemeinbereiche"
             }
@@ -165,7 +170,7 @@ struct InspectionBuildingView: View {
                 return "Wirtschaftseinheit"
             }
 
-            return "Einheit \(object.useUnitIdnum ?? String(object.erpId))"
+            return "Einheit \(object.useUnitIdnum ?? String(object.identityId))"
         }
 
         var location: String {
@@ -177,7 +182,7 @@ struct InspectionBuildingView: View {
         let selected = jobs.filter { statusFilter.matches($0) }
 
         return Dictionary(grouping: selected, by: {
-            "\($0.object.level):\($0.object.erpId)"
+            "\($0.object.level):\($0.object.identityId)"
         })
         .map { entry in
             Area(
@@ -482,7 +487,7 @@ struct InspectionBuildingView: View {
 
         return jobs.filter {
             $0.object.level == object.level
-                && $0.object.erpId == object.erpId
+                && $0.object.identityId == object.identityId
                 && $0.isOpenInspection
                 && $0.canEdit
         }
@@ -535,3 +540,4 @@ struct InspectionBuildingView: View {
         }
     }
 }
+

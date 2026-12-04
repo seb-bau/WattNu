@@ -117,6 +117,35 @@ struct SafetyInspectionDetailView: View {
                         }
                     }
 
+                    if let playground = job.playground {
+                        Section("Prüfumfang") {
+                            Text(playground.name)
+                            if let replacementId = playground.replacementJobId {
+                                NavigationLink("Neue Prüfung \(replacementId) öffnen") {
+                                    AnyView(SafetyInspectionDetailView(jobId: replacementId))
+                                }
+                            }
+                            ForEach(playground.replacesJobIds ?? [], id: \.self) { previousId in
+                                NavigationLink("Ersetzt Prüfung \(previousId)") {
+                                    AnyView(SafetyInspectionDetailView(jobId: previousId))
+                                }
+                            }
+                            if let parentId = playground.parentJobId {
+                                NavigationLink("Ergänzung zu Prüfung \(parentId)") {
+                                    AnyView(SafetyInspectionDetailView(jobId: parentId))
+                                }
+                            }
+                            if playground.hasPendingSupplements {
+                                Label("Zusätzlicher Prüfumfang ist noch offen.", systemImage: "exclamationmark.triangle")
+                                    .foregroundStyle(.orange)
+                            }
+                            ForEach(playground.supplements) { supplement in
+                                NavigationLink("Ergänzungsprüfung \(supplement.id)") {
+                                    AnyView(SafetyInspectionDetailView(jobId: supplement.id))
+                                }
+                            }
+                        }
+                    }
                     ForEach(resultSections(job.results ?? [])) { section in
                         Section(section.title) {
                             ForEach(section.results) { result in
@@ -173,7 +202,7 @@ struct SafetyInspectionDetailView: View {
             SafetyInspectionResultEditorView(
                 jobId: jobId,
                 initialResult: target.result,
-                canEdit: job?.canEdit == true,
+                canEdit: job?.canEdit == true && target.result.excludedReason == nil,
                 initialState: target.requestedState,
                 onChanged: updateCachedResult
             )
@@ -456,7 +485,10 @@ struct SafetyInspectionDetailView: View {
             }
             .disabled(isBusy)
 
-            if job.canEdit {
+            if let reason = result.excludedReason {
+                Text(reason).font(.caption).foregroundStyle(.secondary)
+            }
+            if job.canEdit && result.excludedReason == nil {
                 if !hasRating {
                     HStack(spacing: 8) {
                         Button {
@@ -861,9 +893,7 @@ struct SafetyInspectionResultEditorView: View {
                     ForEach(availableChoices) { choice in
                         Text(choice.label)
                             .tag(
-                                choice == .defect && selectedState == "defect_urgent"
-                                    ? "defect_urgent"
-                                    : choice.rawValue
+                                choice.rawValue
                             )
                     }
                 }
@@ -1370,7 +1400,7 @@ struct SafetyInspectionResultEditorView: View {
     }
 
     private var availableChoices: [SafetyInspectionResultChoice] {
-        SafetyInspectionResultChoice.allCases
+        SafetyInspectionResultChoice.allCases.filter { result.allowNotPresent || $0 != .notPresent }
     }
 
     private var isDefectState: Bool {
@@ -1474,6 +1504,7 @@ enum SafetyInspectionResultChoice: String, CaseIterable, Identifiable {
     case noDefect = "no_defect"
     case notPresent = "not_present"
     case defect = "defect_info"
+    case urgentDefect = "defect_urgent"
 
     var id: String {
         rawValue
@@ -1489,6 +1520,9 @@ enum SafetyInspectionResultChoice: String, CaseIterable, Identifiable {
             return "Nicht vorhanden"
         case .defect:
             return "Mangel"
+        case .urgentDefect:
+            return "Dringender Mangel"
         }
     }
 }
+

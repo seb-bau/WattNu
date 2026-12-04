@@ -2038,6 +2038,7 @@ struct SafetyInspectionJob: Codable, Identifiable, Hashable {
     let updatedAt: String?
     var results: [SafetyInspectionResult]?
     var visit: SafetyInspectionVisit? = nil
+    var playground: PlaygroundInspectionSummary? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -2068,9 +2069,11 @@ struct SafetyInspectionJob: Codable, Identifiable, Hashable {
         case updatedAt = "updated_at"
         case results
         case visit
+        case playground
     }
 
     var statusLabel: String {
+        if playground?.hasPendingSupplements == true { return "Ergänzung offen" }
         switch status {
         case "planned":
             return "Geplant"
@@ -2141,7 +2144,7 @@ struct SafetyInspectionDepartmentSummary: Codable, Hashable {
 
 struct SafetyInspectionObjectSummary: Codable, Hashable {
     let level: String
-    let erpId: Int
+    let erpId: Int?
     let address: String?
     let location: String?
     let companyCodeErpId: Int?
@@ -2156,9 +2159,13 @@ struct SafetyInspectionObjectSummary: Codable, Hashable {
     let latitude: Double?
     let longitude: Double?
     let hasCoordinates: Bool
+    var localId: Int? = nil
+
+    var identityId: Int { localId ?? erpId ?? 0 }
 
     enum CodingKeys: String, CodingKey {
         case level
+        case localId = "local_id"
         case erpId = "erp_id"
         case address
         case location
@@ -2178,6 +2185,8 @@ struct SafetyInspectionObjectSummary: Codable, Hashable {
 
     var levelLabel: String {
         switch level {
+        case "playground":
+            return "Spielplatz"
         case "economic_unit":
             return "Wirtschaftseinheit"
         case "building":
@@ -2226,9 +2235,15 @@ struct SafetyInspectionResult: Codable, Identifiable, Hashable {
     var photos: [SafetyInspectionPhoto]
     let defect: SafetyInspectionDefect?
     let updatedAt: String?
+    var equipmentId: Int? = nil
+    var equipmentLabel: String? = nil
+    var excludedReason: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
+        case equipmentId = "equipment_id"
+        case equipmentLabel = "equipment_label"
+        case excludedReason = "excluded_reason"
         case publicId = "public_id"
         case positionIndex = "position_index"
         case title
@@ -2366,9 +2381,11 @@ struct SafetyInspectionResultUpdateRequest: Encodable {
 
 struct SafetyInspectionCompletionRequest: Encodable {
     let overallNote: String?
+    var scopeVersion: Int? = nil
 
     enum CodingKeys: String, CodingKey {
         case overallNote = "overall_note"
+        case scopeVersion = "scope_version"
     }
 }
 
@@ -2429,7 +2446,8 @@ extension SafetyInspectionResult {
     }
 
     var completionIssues: [String] {
-        missingRequirements(for: state, note: note)
+        if excludedReason != nil { return [] }
+        return missingRequirements(for: state, note: note)
     }
 }
 
@@ -2476,3 +2494,37 @@ extension SafetyInspectionJob {
 }
 
 
+
+
+struct PlaygroundInspectionSummary: Codable, Hashable {
+    let id: Int
+    let name: String
+    let scopeVersion: Int
+    let parentJobId: Int?
+    var replacementJobId: Int? = nil
+    var replacesJobIds: [Int]? = nil
+    let inspectionKind: String?
+    let supplements: [PlaygroundInspectionSupplement]
+    let hasPendingSupplements: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, supplements
+        case scopeVersion = "scope_version"
+        case parentJobId = "parent_job_id"
+        case replacementJobId = "replacement_job_id"
+        case replacesJobIds = "replaces_job_ids"
+        case inspectionKind = "inspection_kind"
+        case hasPendingSupplements = "has_pending_supplements"
+    }
+}
+
+struct PlaygroundInspectionSupplement: Codable, Hashable, Identifiable {
+    let id: Int
+    let status: String
+    let dueTo: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, status
+        case dueTo = "due_to"
+    }
+}

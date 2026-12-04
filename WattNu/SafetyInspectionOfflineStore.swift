@@ -42,6 +42,7 @@ struct InspectionOperationRequest: Codable {
     var visitNote: String?
     var followUpOn: String?
     var visitGroupId: String?
+    var scopeVersion: Int? = nil
 
     enum CodingKeys: String, CodingKey {
         case operationId = "operation_id"
@@ -62,6 +63,7 @@ struct InspectionOperationRequest: Codable {
         case visitNote = "visit_note"
         case followUpOn = "follow_up_on"
         case visitGroupId = "visit_group_id"
+        case scopeVersion = "scope_version"
     }
 }
 
@@ -1464,7 +1466,7 @@ final class SafetyInspectionOfflineStore: ObservableObject {
                   $0.canEdit
                       && !$0.isTerminal
                       && $0.object.level == first.object.level
-                      && $0.object.erpId == first.object.erpId
+                      && $0.object.identityId == first.object.identityId
               }) else {
             throw InspectionOfflineError.message(
                 "Die Prüfungen sind nicht mehr gemeinsam bearbeitbar. Bitte aktualisieren."
@@ -1753,7 +1755,8 @@ final class SafetyInspectionOfflineStore: ObservableObject {
                 request: InspectionOperationRequest(
                     kind: "complete",
                     jobId: jobId,
-                    overallNote: note
+                    overallNote: note,
+                    scopeVersion: job.playground?.scopeVersion
                 )
             )
         )
@@ -2316,3 +2319,4 @@ extension SafetyInspectionOfflineStore {
         }
     }
 }
+
