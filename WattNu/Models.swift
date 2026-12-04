@@ -2501,6 +2501,8 @@ struct PlaygroundInspectionSummary: Codable, Hashable {
     let name: String
     let scopeVersion: Int
     let parentJobId: Int?
+    var replacementJobId: Int? = nil
+    var replacesJobIds: [Int]? = nil
     let inspectionKind: String?
     let supplements: [PlaygroundInspectionSupplement]
     let hasPendingSupplements: Bool
@@ -2509,6 +2511,8 @@ struct PlaygroundInspectionSummary: Codable, Hashable {
         case id, name, supplements
         case scopeVersion = "scope_version"
         case parentJobId = "parent_job_id"
+        case replacementJobId = "replacement_job_id"
+        case replacesJobIds = "replaces_job_ids"
         case inspectionKind = "inspection_kind"
         case hasPendingSupplements = "has_pending_supplements"
     }

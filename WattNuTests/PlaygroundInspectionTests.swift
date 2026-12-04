@@ -35,14 +35,23 @@ struct PlaygroundInspectionTests {
         let data = Data("""
         {"id":1,"name":"Testspielplatz","scope_version":3,"parent_job_id":12,
          "inspection_kind":"visual","has_pending_supplements":true,
+         "replacement_job_id":18,"replaces_job_ids":[8,9],
          "supplements":[{"id":15,"status":"planned","due_to":"2026-12-10"}]}
         """.utf8)
         let scope = try JSONDecoder().decode(PlaygroundInspectionSummary.self, from: data)
         let restored = try JSONDecoder().decode(PlaygroundInspectionSummary.self, from: JSONEncoder().encode(scope))
         #expect(restored == scope)
         #expect(restored.parentJobId == 12)
+        #expect(restored.replacementJobId == 18)
+        #expect(restored.replacesJobIds == [8, 9])
         #expect(restored.hasPendingSupplements)
         #expect(restored.supplements.map(\.id) == [15])
+        var legacyPayload = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        legacyPayload.removeValue(forKey: "replacement_job_id")
+        legacyPayload.removeValue(forKey: "replaces_job_ids")
+        let legacy = try JSONDecoder().decode(PlaygroundInspectionSummary.self, from: JSONSerialization.data(withJSONObject: legacyPayload))
+        #expect(legacy.replacementJobId == nil)
+        #expect(legacy.replacesJobIds == nil)
     }
 
     @Test func offlineCompletionCarriesTheInspectedScopeVersion() throws {

@@ -120,6 +120,16 @@ struct SafetyInspectionDetailView: View {
                     if let playground = job.playground {
                         Section("Prüfumfang") {
                             Text(playground.name)
+                            if let replacementId = playground.replacementJobId {
+                                NavigationLink("Neue Prüfung \(replacementId) öffnen") {
+                                    AnyView(SafetyInspectionDetailView(jobId: replacementId))
+                                }
+                            }
+                            ForEach(playground.replacesJobIds ?? [], id: \.self) { previousId in
+                                NavigationLink("Ersetzt Prüfung \(previousId)") {
+                                    AnyView(SafetyInspectionDetailView(jobId: previousId))
+                                }
+                            }
                             if let parentId = playground.parentJobId {
                                 NavigationLink("Ergänzung zu Prüfung \(parentId)") {
                                     AnyView(SafetyInspectionDetailView(jobId: parentId))
