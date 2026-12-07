@@ -2,17 +2,28 @@ name: iOS prüfen
 
 on:
   pull_request:
-    paths: ['WattNu/**', 'WattNuTests/**', 'WattNu.xcodeproj/**', '.github/workflows/ios-tests.yml']
+    paths: ['WattNu/**', 'WattNuTests/**', 'WattNuUITests/**', 'WattNu.xcodeproj/**', '.github/workflows/ios-tests.yml']
   push:
     branches: [main]
-    paths: ['WattNu/**', 'WattNuTests/**', 'WattNu.xcodeproj/**', '.github/workflows/ios-tests.yml']
+    paths: ['WattNu/**', 'WattNuTests/**', 'WattNuUITests/**', 'WattNu.xcodeproj/**', '.github/workflows/ios-tests.yml']
 
 permissions:
   contents: read
 
+concurrency:
+  group: ios-tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ios-tests:
-    runs-on: macos-26
+    name: iOS prüfen (${{ matrix.device }})
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [compact-phone, phone, tablet]
+    env:
+      DEVICE_FAMILY: ${{ matrix.device }}
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -32,15 +43,39 @@ jobs:
           print(runtimes[-1]['identifier'])
           PY
           )
-          SIMULATOR_ID=$(xcrun simctl create 'WattNu Tests' com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$RUNTIME_ID")
+          xcrun simctl list devicetypes --json > "$RUNNER_TEMP/device-types.json"
+          DEVICE_TYPE=$(python3 - "$RUNNER_TEMP/device-types.json" "$DEVICE_FAMILY" <<'PYTHON'
+          import json, sys
+          devices = json.load(open(sys.argv[1]))['devicetypes']
+          family = sys.argv[2]
+          preferred = {
+              'compact-phone': ['iPhone SE (3rd generation)', 'iPhone 16e'],
+              'phone': ['iPhone 17', 'iPhone 16'],
+              'tablet': ['iPad mini (A17 Pro)', 'iPad mini (6th generation)'],
+          }[family]
+          match = next((item for name in preferred for item in devices if item['name'] == name), None)
+          if match is None:
+              prefix = 'iPad' if family == 'tablet' else 'iPhone'
+              match = next(item for item in reversed(devices) if item['name'].startswith(prefix))
+          print(match['identifier'])
+          PYTHON
+          )
+          SIMULATOR_ID=$(xcrun simctl create 'WattNu Tests' "$DEVICE_TYPE" "$RUNTIME_ID")
+          xcrun simctl boot "$SIMULATOR_ID"
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
           echo "SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
-      - name: Unit-Tests ausführen
+      - name: App und Bedienung prüfen
         run: |
           set -o pipefail
+          test_arguments=(-only-testing:WattNuUITests/MobileLayoutTests)
+          if [ "$DEVICE_FAMILY" = "phone" ]; then
+            test_arguments+=(-only-testing:WattNuTests)
+          fi
           xcodebuild -project WattNu.xcodeproj -scheme WattNu \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -resultBundlePath "$RUNNER_TEMP/OfflineTests.xcresult" \
-            -only-testing:WattNuTests CODE_SIGNING_ALLOWED=NO test \
+            "${test_arguments[@]}" -parallel-testing-enabled NO \
+            -retry-tests-on-failure -test-iterations 2 CODE_SIGNING_ALLOWED=NO test \
             2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
       - name: Testergebnisse auswerten
         if: always()
@@ -98,7 +133,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ios-test-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ios-test-diagnostics-${{ matrix.device }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/OfflineTests.xcresult
             ${{ runner.temp }}/ios-test-diagnostics

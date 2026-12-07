@@ -26,6 +26,16 @@ enum CommissionSortMode: String, CaseIterable, Identifiable {
         }
     }
 
+    var shortLabel: String {
+        switch self {
+        case .oldestFirst: return "Älteste"
+        case .newestFirst: return "Neueste"
+        case .defaultOrder: return "Priorität"
+        case .distance: return "Nähe"
+        case .title: return "Titel"
+        }
+    }
+
     func sortedByCreationDate(_ commissions: [Commission]) -> [Commission] {
         let dated = commissions.map { ($0, Formatters.commissionCreationDate($0.recordingDate)) }
         return dated.sorted { left, right in

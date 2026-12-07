@@ -495,49 +495,36 @@ struct InspectionBuildingView: View {
 
     @ViewBuilder
     private func visitActions(for area: Area) -> some View {
-        let editable = editableJobs(in: area)
-
-        if !editable.isEmpty {
-            Menu {
-                Button("Kein Zugang melden") {
-                    visitTarget = InspectionVisitTarget(
-                        jobs: editable,
-                        title: area.title,
-                        mode: .noAccess
-                    )
-                }
-
-                Button("Wiedervorlage festlegen") {
-                    visitTarget = InspectionVisitTarget(
-                        jobs: editable,
-                        title: area.title,
-                        mode: .followUp
-                    )
-                }
-
-                if editable.contains(where: \.hasVisitTask) {
-                    Button("Besuchsvermerk aufheben") {
-                        do {
-                            try inspections.recordVisit(
-                                jobIds: editable.map(\.id),
-                                blocked: false,
-                                note: nil,
-                                followUpOn: nil
-                            )
-                            reload()
-                        } catch {
-                            errorMessage = error.localizedDescription
-                        }
-                    }
-                }
-            } label: {
-                Label(
-                    "Besuch / Wiedervorlage",
-                    systemImage: "calendar.badge.clock"
-                )
-            }
-            .compositingGroup()
+        if !editableJobs(in: area).isEmpty {
+            ToolbarActionsMenu(
+                title: "Besuch / Wiedervorlage", identifier: "inspection.visit.\(area.id)",
+                actions: visitMenuActions(for: area), showsTitle: true, systemImage: "calendar.badge.clock"
+            )
         }
     }
+
+    private func visitMenuActions(for area: Area) -> [ToolbarAction] {
+        let editable = editableJobs(in: area)
+        var actions = [
+            ToolbarAction(id: "no-access", title: "Kein Zugang melden", systemImage: "door.left.hand.closed") {
+                visitTarget = InspectionVisitTarget(jobs: editable, title: area.title, mode: .noAccess)
+            },
+            ToolbarAction(id: "follow-up", title: "Wiedervorlage festlegen", systemImage: "calendar.badge.clock") {
+                visitTarget = InspectionVisitTarget(jobs: editable, title: area.title, mode: .followUp)
+            }
+        ]
+        if editable.contains(where: \.hasVisitTask) {
+            actions.append(ToolbarAction(id: "clear", title: "Besuchsvermerk aufheben", systemImage: "xmark.circle") {
+                do {
+                    try inspections.recordVisit(jobIds: editable.map(\.id), blocked: false, note: nil, followUpOn: nil)
+                    reload()
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            })
+        }
+        return actions
+    }
+
 }
 

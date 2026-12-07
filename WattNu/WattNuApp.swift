@@ -15,74 +15,88 @@ struct DatLaeuftApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environmentObject(session)
-                .environmentObject(session.inspectionStore)
-                .environmentObject(session.commissionStore)
-                .environmentObject(session.localSettings)
-                .environmentObject(locationStore)
-                .environmentObject(navigation)
-                .environmentObject(pushNotifications)
-                .environmentObject(processInfos)
-                .onOpenURL { url in
-                    _ = MSALPublicClientApplication.handleMSALResponse(
-                        url,
-                        sourceApplication: nil
-                    )
+#if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--layout-tests") {
+                MobileLayoutTestView()
+            } else if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+                Color.clear
+            } else {
+                appContent
+            }
+#else
+            appContent
+#endif
+        }
+    }
+
+    private var appContent: some View {
+        RootView()
+            .environmentObject(session)
+            .environmentObject(session.inspectionStore)
+            .environmentObject(session.commissionStore)
+            .environmentObject(session.localSettings)
+            .environmentObject(locationStore)
+            .environmentObject(navigation)
+            .environmentObject(pushNotifications)
+            .environmentObject(processInfos)
+            .onOpenURL { url in
+                _ = MSALPublicClientApplication.handleMSALResponse(
+                    url,
+                    sourceApplication: nil
+                )
+            }
+            .task {
+                async let sessionTask: Void = session.bootstrap()
+                async let notificationTask: Void = pushNotifications.prepareAtLaunch()
+                _ = await (sessionTask, notificationTask)
+                await synchronizePushDevice()
+                await synchronizeProcessInfoBadge()
+            }
+            .task(id: scenePhase) {
+                if scenePhase == .active {
+                    await session.reportSynchronizationProblemsPeriodically()
                 }
-                .task {
-                    async let sessionTask: Void = session.bootstrap()
-                    async let notificationTask: Void = pushNotifications.prepareAtLaunch()
-                    _ = await (sessionTask, notificationTask)
+            }
+            .onChange(of: session.user?.id) { _, _ in
+                navigation.mapCommissions = nil
+
+                Task {
                     await synchronizePushDevice()
                     await synchronizeProcessInfoBadge()
                 }
-                .task(id: scenePhase) {
-                    if scenePhase == .active {
-                        await session.reportSynchronizationProblemsPeriodically()
-                    }
+            }
+            .onChange(of: pushNotifications.deviceToken) { _, _ in
+                Task {
+                    await synchronizePushDevice()
                 }
-                .onChange(of: session.user?.id) { _, _ in
-                    navigation.mapCommissions = nil
+            }
+            .onChange(of: pushNotifications.authorizationStatus) { _, _ in
+                Task {
+                    await synchronizePushDevice()
+                }
+            }
+            .onChange(of: scenePhase) { _, newValue in
+                session.inspectionStore.setActive(newValue == .active)
+                session.commissionStore.setActive(newValue == .active)
+
+                if newValue == .active {
+                    navigation.commissionListRevision += 1
 
                     Task {
+                        await session.loadMobileConfig()
+                        await pushNotifications.refreshAuthorizationStatus()
                         await synchronizePushDevice()
                         await synchronizeProcessInfoBadge()
                     }
                 }
-                .onChange(of: pushNotifications.deviceToken) { _, _ in
-                    Task {
-                        await synchronizePushDevice()
-                    }
+            }
+            .onChange(
+                of: pushNotifications.notificationRevision
+            ) { _, _ in
+                Task {
+                    await synchronizeProcessInfoBadge()
                 }
-                .onChange(of: pushNotifications.authorizationStatus) { _, _ in
-                    Task {
-                        await synchronizePushDevice()
-                    }
-                }
-                .onChange(of: scenePhase) { _, newValue in
-                    session.inspectionStore.setActive(newValue == .active)
-                    session.commissionStore.setActive(newValue == .active)
-
-                    if newValue == .active {
-                        navigation.commissionListRevision += 1
-
-                        Task {
-                            await session.loadMobileConfig()
-                            await pushNotifications.refreshAuthorizationStatus()
-                            await synchronizePushDevice()
-                            await synchronizeProcessInfoBadge()
-                        }
-                    }
-                }
-                .onChange(
-                    of: pushNotifications.notificationRevision
-                ) { _, _ in
-                    Task {
-                        await synchronizeProcessInfoBadge()
-                    }
-                }
-        }
+            }
     }
 
     private func synchronizePushDevice() async {

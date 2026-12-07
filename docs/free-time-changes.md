@@ -1,6 +1,6 @@
 # Freie Zeitbuchungen bearbeiten und löschen
 
-Im Reiter „Zeiten“ bieten eigene freie Buchungen per Wischaktion oder Kontextmenü „Bearbeiten“ und „Löschen“ an. Der Editor übernimmt Leistungsposition, Leistungsdatum, Dauer und Notiz. Vor einer Löschung ist eine Bestätigung erforderlich. Buchungen zu Aufträgen und Prüfungen verwenden weiterhin ihre bisherigen Abläufe.
+Im Reiter „Zeiten“ bieten eigene freie Buchungen sichtbare Stift- und Papierkorb-Schaltflächen sowie weiterhin Wischaktionen und ein Kontextmenü für „Bearbeiten“ und „Löschen“ an. Der Editor übernimmt Leistungsposition, Leistungsdatum, Dauer und Notiz. Vor einer Löschung ist eine Bestätigung erforderlich. Buchungen zu Aufträgen und Prüfungen verwenden weiterhin ihre bisherigen Abläufe.
 
 Voraussetzung ist das zugehörige Backend-Update mit `allow_free_time_changes`, `free_time_change_days` und den Endpunkten `PATCH /api/my-time/free/{id}` sowie `DELETE /api/my-time/free/{id}`. Administratoren aktivieren die Funktion unter Einstellungen → Zeiterfassung. Ohne die neue Konfiguration bleiben die Aktionen deaktiviert, auch wenn ein älteres Backend bereits `can_edit` liefert.
 

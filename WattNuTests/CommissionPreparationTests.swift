@@ -147,6 +147,32 @@ struct CommissionPreparationTests {
         }
     }
 
+    @Test func mapPointLogosArePreparedAsBinaryAndRemainAvailableOffline() async throws {
+        let path = "/api/map-points"
+        let logoPath = "/api/map-points/7/logo/abc"
+        let point: [String: Any] = ["id": 7, "title": "Ladestation", "latitude": 51.614, "longitude": 7.529, "logo_path": logoPath]
+        let resource = CommissionOfflineResource(path: path, query: [], data: try CommissionOfflineJSON.data(["items": [point]]), fetchedAt: Date())
+        let fixture = try fixture(dates: [], resources: [resource], preparation: [logoPath])
+        defer { fixture.close() }
+        let logoData = Data("Gespeichertes Logo".utf8)
+        fixture.scenario.setReplies([.response(200, logoData)], for: logoPath)
+        fixture.store.setActive(true)
+        try await waitUntil { fixture.store.snapshot.media[logoPath] != nil }
+        fixture.store.setActive(false)
+        #expect(fixture.scenario.count(logoPath) == 1)
+        #expect(fixture.scenario.count("/api/mobile/offline-data") == 0)
+        #expect(fixture.store.snapshot.preparationErrors[logoPath] == nil)
+
+        let client = apiClient(fixture)
+        fixture.scenario.setReplies([.failure(.notConnectedToInternet)], for: "/api/mobile/offline-data")
+        fixture.scenario.setReplies([.failure(.notConnectedToInternet)], for: logoPath)
+        let cachedPoints = try await client.fetchMapPoints(refresh: true)
+        #expect(cachedPoints.first?.title == "Ladestation")
+        let cachedLogo = try await client.downloadMapPointLogo(path: logoPath)
+        #expect(cachedLogo == logoData)
+        #expect(fixture.scenario.count(logoPath) == 1)
+    }
+
     @Test func switchingToAColleagueWaitsForTheServerInsteadOfReturningAnEmptyFallback() async throws {
         let mine = try listResource([listCommission(10)], scope: "mine", status: "active")
         let fixture = try fixture(dates: [], resources: [mine])

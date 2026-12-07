@@ -73,7 +73,7 @@ struct CommissionOfflineOperation: Codable, Identifiable {
         let parts = path.split(separator: "/")
         guard parts.count >= 4 else { return path + "/\(localID)" }
         let parent = "/api/commissions/\(groupID)"
-        if changesStatus { return parent + "/status" }
+        if changesStatus || path.hasSuffix("/priority") { return parent + "/status" }
         let section = String(parts[3])
         if ["time", "photos", "materials"].contains(section) {
             let target = parts.count > 4 ? Int(parts[4]) ?? localID : localID
@@ -98,6 +98,7 @@ struct CommissionOfflineOperation: Codable, Identifiable {
         if path.contains("/appointments") { return "Termin" }
         if path.hasSuffix("/infos/read") { return "Lesebestätigung" }
         if path.contains("/infos") { return "Vorgangsinformation" }
+        if path.hasSuffix("/priority") { return "Hohe Priorität entfernen" }
         if path.hasSuffix("/start") { return "Auftrag starten" }
         if path.hasSuffix("/reject") { return "Auftrag ablehnen" }
         return "Auftrag abschließen"
@@ -214,7 +215,7 @@ enum CommissionOfflineJSON {
             let item = response["item"] as? [String: Any]
             let parts = operation.path.split(separator: "/").map(String.init)
             let parent = operation.commissionID.map { "/api/commissions/\($0)" }
-            let isCommission = operation.path == "/api/commissions/simple" || ["start", "reject", "complete", "accepted"].contains(parts.last ?? "")
+            let isCommission = operation.path == "/api/commissions/simple" || ["start", "reject", "complete", "accepted", "priority"].contains(parts.last ?? "")
             let paths: Set<String>
             if operation.path.hasSuffix("/infos/read") {
                 paths = Set(resources.values.filter { $0.path.hasSuffix("/infos") }.map(\.path))
@@ -228,17 +229,34 @@ enum CommissionOfflineJSON {
                 guard let resource = result[key] else { continue }
                 var payload = try changedPayloads[key] ?? object(resource.data)
                 if isCommission, let item {
+                    let priorityOnly = operation.path.hasSuffix("/priority")
                     if resource.path == "/api/commissions" {
                         var items = payload["items"] as? [[String: Any]] ?? []
-                        items.removeAll { ($0["id"] as? Int) == (item["id"] as? Int) }
-                        items.insert(item, at: 0)
+                        if priorityOnly {
+                            for index in items.indices where (items[index]["id"] as? Int) == (item["id"] as? Int) {
+                                items[index]["is_high_priority"] = false
+                            }
+                        } else {
+                            items.removeAll { ($0["id"] as? Int) == (item["id"] as? Int) }
+                            items.insert(item, at: 0)
+                        }
                         payload["items"] = items
                     } else if resource.path == parent || resource.path == "/api/commissions/\(operation.localID)" {
-                        payload["item"] = item
+                        if priorityOnly, var current = payload["item"] as? [String: Any] {
+                            current["is_high_priority"] = false
+                            payload["item"] = current
+                        } else {
+                            payload["item"] = item
+                        }
                     } else if resource.path.hasSuffix("/related") {
                         var items = payload["items"] as? [[String: Any]] ?? []
                         for index in items.indices where (items[index]["commission"] as? [String: Any])?["id"] as? Int == item["id"] as? Int {
-                            items[index]["commission"] = item
+                            if priorityOnly, var current = items[index]["commission"] as? [String: Any] {
+                                current["is_high_priority"] = false
+                                items[index]["commission"] = current
+                            } else {
+                                items[index]["commission"] = item
+                            }
                         }
                         payload["items"] = items
                     }
@@ -278,9 +296,11 @@ enum CommissionOfflineJSON {
             }
             if isCommission, let item, let id = item["id"] as? Int {
                 let path = "/api/commissions/\(id)"
-                if result[path] == nil { keysByPath[path, default: []].append(path) }
-                result[path] = CommissionOfflineResource(path: path, query: [], data: Data(), fetchedAt: .distantPast)
-                changedPayloads[path] = ["item": item]
+                if !operation.path.hasSuffix("/priority") || result[path] == nil {
+                    if result[path] == nil { keysByPath[path, default: []].append(path) }
+                    result[path] = CommissionOfflineResource(path: path, query: [], data: Data(), fetchedAt: .distantPast)
+                    changedPayloads[path] = ["item": item]
+                }
             }
         }
         for (key, payload) in changedPayloads {

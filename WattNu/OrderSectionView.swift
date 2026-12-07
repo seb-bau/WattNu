@@ -2,6 +2,7 @@ import SwiftUI
 
 struct OrderSectionView: View {
     @Environment(\.openURL) private var openURL
+    @EnvironmentObject private var session: SessionStore
     @ObservedObject private var preferences = UserPreferencesStore.shared
 
     let commission: Commission
@@ -13,6 +14,9 @@ struct OrderSectionView: View {
     
 
     @State private var showContacts = false
+    @State private var priorityConfirmationPresented = false
+    @State private var isRemovingPriority = false
+    @State private var priorityError: String?
 
     var body: some View {
         ScrollView {
@@ -36,12 +40,24 @@ struct OrderSectionView: View {
                     Text(commission.displayTitle)
                         .font(.title2.bold())
                     if commission.isHighPriorityValue {
-                        Label(
-                            "Hohe Priorität",
-                            systemImage: "exclamationmark.triangle.fill"
-                        )
+                        Button {
+                            priorityConfirmationPresented = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                Label("Hohe Priorität", systemImage: "exclamationmark.triangle.fill")
+                                if isRemovingPriority { ProgressView() }
+                                if commission.canEditValue { Image(systemName: "chevron.down") }
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.red)
+                        .disabled(!commission.canEditValue || isRemovingPriority)
+                        .accessibilityLabel("Hohe Priorität")
+                        .accessibilityHint("Öffnet die Auswahl zum Entfernen der hohen Priorität")
+                        .accessibilityIdentifier("commission.priority")
                     }
 
                     Text(
@@ -331,6 +347,22 @@ struct OrderSectionView: View {
             }
             .padding()
         }
+        .confirmationDialog("Hohe Priorität entfernen?", isPresented: $priorityConfirmationPresented, titleVisibility: .visible) {
+            Button("Priorität auf Normal setzen", role: .destructive) {
+                Task { await removePriority() }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Die Entfernung wird mit Ihrem Namen und dem Zeitpunkt im Auftragsverlauf protokolliert.")
+        }
+        .alert("Priorität konnte nicht geändert werden", isPresented: Binding(
+            get: { priorityError != nil },
+            set: { if !$0 { priorityError = nil } }
+        )) {
+            Button("OK", role: .cancel) { priorityError = nil }
+        } message: {
+            Text(priorityError ?? "")
+        }
         .sheet(
             isPresented: $showContacts
         ) {
@@ -339,6 +371,18 @@ struct OrderSectionView: View {
                     commission: commission
                 )
             }
+        }
+    }
+
+    private func removePriority() async {
+        guard commission.canEditValue, !isRemovingPriority else { return }
+        isRemovingPriority = true
+        defer { isRemovingPriority = false }
+        do {
+            let updated = try await session.apiClient.removeCommissionPriority(id: commission.id)
+            commissionUpdatedAction(updated)
+        } catch {
+            if !error.isRequestCancellation { priorityError = error.localizedDescription }
         }
     }
 

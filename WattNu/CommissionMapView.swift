@@ -14,6 +14,9 @@ struct CommissionMapView: View {
     @State private var displayMode: MapDisplayMode
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var errorMessage: String?
+    @State private var mapPoints: [MapPoint] = []
+    @State private var selectedMapPoint: MapPoint?
+    @State private var mapPointsError: String?
 
     init(
         commissions: [Commission]? = nil,
@@ -140,6 +143,24 @@ struct CommissionMapView: View {
 
     var body: some View {
         Map(position: $cameraPosition) {
+            ForEach(mapPoints) { point in
+                if let coordinate = point.coordinate {
+                    Annotation(point.title, coordinate: coordinate, anchor: .bottom) {
+                        Button {
+                            selectedMapPoint = point
+                        } label: {
+                            MapPointLogoView(point: point)
+                                .frame(width: 36, height: 36)
+                                .padding(6)
+                                .background(.background, in: RoundedRectangle(cornerRadius: 10))
+                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(.teal, lineWidth: 2))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(point.title)
+                        .accessibilityHint("Öffnet Informationen und Routenführung")
+                    }
+                }
+            }
             ForEach(locations) { location in
                 Annotation(
                     location.title,
@@ -187,6 +208,21 @@ struct CommissionMapView: View {
         }
         .navigationTitle("Karte")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $selectedMapPoint) { point in
+            MapPointDetailView(point: point)
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let mapPointsError {
+                VStack(spacing: 4) {
+                    Text(mapPointsError).font(.caption)
+                    Button("Kartenpunkte erneut laden") { Task { await loadMapPoints() } }
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity)
+                .background(.regularMaterial)
+            }
+        }
+        .task { await loadMapPoints() }
         .task {
             await loadCommissionsIfNeeded()
         }
@@ -200,6 +236,9 @@ struct CommissionMapView: View {
             cameraPosition = .automatic
         }
         .onChange(of: locations.map(\.id)) { _, _ in
+            cameraPosition = .automatic
+        }
+        .onChange(of: mapPoints) { _, _ in
             cameraPosition = .automatic
         }
         .alert(
@@ -220,6 +259,19 @@ struct CommissionMapView: View {
             }
         } message: {
             Text(errorMessage ?? "")
+        }
+    }
+
+    private func loadMapPoints() async {
+        do {
+            let loaded = try await session.apiClient.fetchMapPoints(refresh: true)
+            guard !Task.isCancelled else { return }
+            mapPoints = loaded
+            mapPointsError = nil
+        } catch {
+            guard !error.isRequestCancellation, !Task.isCancelled else { return }
+            if (error as? APIError)?.httpStatusCode == 404 { return }
+            mapPointsError = "Kartenpunkte konnten nicht aktualisiert werden."
         }
     }
 

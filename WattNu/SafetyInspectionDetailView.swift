@@ -6,6 +6,7 @@ struct SafetyInspectionDetailView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var inspections: SafetyInspectionOfflineStore
     @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var preferences = UserPreferencesStore.shared
 
     let jobId: Int
 
@@ -490,7 +491,7 @@ struct SafetyInspectionDetailView: View {
             }
             if job.canEdit && result.excludedReason == nil {
                 if !hasRating {
-                    HStack(spacing: 8) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), spacing: 8)], spacing: 8) {
                         Button {
                             Task {
                                 await markWithoutDefect(result)
@@ -522,6 +523,17 @@ struct SafetyInspectionDetailView: View {
                                 )
                         }
                         .tint(.red)
+
+                        if preferences.showNotPresentInspectionAction && result.allowNotPresent {
+                            Button {
+                                openEditor(result, state: SafetyInspectionResultChoice.notPresent.rawValue)
+                            } label: {
+                                Text(SafetyInspectionResultChoice.notPresent.label)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .accessibilityIdentifier("inspection.notPresent.\(result.id)")
+                        }
 
                         Button {
                             openEditor(result)
@@ -915,7 +927,7 @@ struct SafetyInspectionResultEditorView: View {
                    ).isEmpty {
                     Text(
                         selectedState == "not_present"
-                            ? "Für den Abschluss fehlt die Begründung."
+                            ? "Bitte eine Begründung eingeben."
                             : "Für den Abschluss fehlt die Mangelbeschreibung."
                     )
                     .font(.caption)
@@ -1029,6 +1041,7 @@ struct SafetyInspectionResultEditorView: View {
                     isSaving
                     || isUploading
                     || !deletingPhotoIds.isEmpty
+                    || (selectedState == "not_present" && normalizedText(note) == nil)
                 )
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -1202,6 +1215,7 @@ struct SafetyInspectionResultEditorView: View {
         guard canEdit,
               !isSaving,
               !isUploading,
+              selectedState != "not_present" || normalizedText(note) != nil,
               deletingPhotoIds.isEmpty else {
             return
         }

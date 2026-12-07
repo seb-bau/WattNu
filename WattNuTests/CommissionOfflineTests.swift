@@ -23,12 +23,13 @@ struct CommissionOfflineTests {
         #expect(store.snapshot.resources["/api/commissions/10"]?.data == commission?.data)
     }
 
-    private func fixture(_ directory: URL, otherUserTime: Bool = false, acknowledge: Bool = false, status: String = "in_progress", allowOnCompleted: Bool? = nil, profile: String? = nil, maxDays: Int = 0, completedAt: String? = nil) throws -> CommissionOfflineStore {
+    private func fixture(_ directory: URL, otherUserTime: Bool = false, acknowledge: Bool = false, status: String = "in_progress", allowOnCompleted: Bool? = nil, profile: String? = nil, maxDays: Int = 0, completedAt: String? = nil, highPriority: Bool = false) throws -> CommissionOfflineStore {
         var snapshot = CommissionOfflineSnapshot()
         let userData = try CommissionOfflineJSON.object(JSONEncoder().encode(user))
         for id in [10, 11] {
             let path = "/api/commissions/\(id)"
             var item: [String: Any] = ["id": id, "local_status": status, "positions": [], "assigned_user": userData, "is_own": true, "can_edit": true, "is_actionable": true, "title": "Auftrag"]
+            item["is_high_priority"] = highPriority
             if let completedAt { item["completed_at"] = completedAt }
             snapshot.resources[path] = CommissionOfflineResource(path: path, query: [], data: try CommissionOfflineJSON.data(["item": item]), fetchedAt: Date())
             for suffix in ["time", "materials", "photos"] {
@@ -72,6 +73,60 @@ struct CommissionOfflineTests {
         store.setActive(false)
         try store.bind(user: user, baseURL: baseURL, token: profile ?? (acknowledge ? "acknowledge" : "test"))
         return store
+    }
+
+    @Test func removingPriorityIsQueuedAfterAcceptanceAndSurvivesRestart() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try fixture(directory, status: "waiting_for_acceptance", highPriority: true)
+        defer { store.stop() }
+        try await queueStart(store)
+        let api = APIClient(baseURL: baseURL)
+        api.accessToken = "test"
+        api.commissionStore = store
+        let updated = try await api.removeCommissionPriority(id: 10)
+        #expect(!updated.isHighPriorityValue)
+        let operation = try #require(store.snapshot.operations.last)
+        #expect(operation.title == "Hohe Priorität entfernen")
+        #expect(operation.predecessorID == store.snapshot.operations.first?.id)
+        let baseline = try #require(operation.base)
+        let value = try #require(CommissionOfflineJSON.object(baseline)["value"] as? [String: Any])
+        #expect(value["is_high_priority"] as? Bool == true)
+        store.stop()
+
+        let reopened = CommissionOfflineStore(storageDirectory: directory)
+        reopened.setActive(false)
+        defer { reopened.stop() }
+        try reopened.bind(user: user, baseURL: baseURL, token: "test")
+        api.commissionStore = reopened
+        let restored = try await api.fetchCommission(id: 10)
+        #expect(!restored.isHighPriorityValue)
+        #expect(restored.localStatus == "in_progress")
+        #expect(reopened.snapshot.operations.last?.id == operation.id)
+    }
+
+    @Test func pendingPriorityRemovalPreservesNewServerDetails() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try fixture(directory, highPriority: true)
+        defer { store.stop() }
+        _ = try await store.execute(path: "/api/commissions/10/priority", method: "POST", body: Data(#"{"priority":"normal"}"#.utf8), contentType: "application/json", accept: "application/json")
+        var resources = store.snapshot.resources
+        let path = "/api/commissions/10"
+        var resource = try #require(resources[path])
+        var payload = try CommissionOfflineJSON.object(resource.data)
+        var item = try #require(payload["item"] as? [String: Any])
+        item["title"] = "Vom Büro geändert"
+        item["local_status"] = "done"
+        payload["item"] = item
+        resource.data = try CommissionOfflineJSON.data(payload)
+        resources[path] = resource
+        let effective = try CommissionOfflineJSON.overlay(resources, operations: store.snapshot.operations)
+        let data = try #require(effective[path]?.data)
+        let updated = try JSONDecoder().decode(ItemResponse<Commission>.self, from: data).item
+        #expect(!updated.isHighPriorityValue)
+        #expect(updated.displayTitle == "Vom Büro geändert")
+        #expect(updated.localStatus == "done")
     }
 
     private func book(_ store: CommissionOfflineStore, commissionID: Int = 10, minutes: Int = 60, serviceDate: String = "2026-11-10") async throws -> TimeEntry {

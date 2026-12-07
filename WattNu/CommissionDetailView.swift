@@ -41,6 +41,19 @@ struct CommissionDetailView: View {
     @State private var isCompletionPresented = false
     @State private var isRejectionPresented = false
 
+    private var toolbarActions: [ToolbarAction] {
+        var actions: [ToolbarAction] = []
+        if let useUnitId = commission?.useUnitId, useUnitId > 0 {
+            actions.append(ToolbarAction(id: "tebe", title: "Wohnung in TeBe öffnen", systemImage: "hammer.fill") {
+                openTeBe(useUnitId: useUnitId)
+            })
+        }
+        actions.append(ToolbarAction(id: "reload", title: "Auftrag und aktuellen Reiter aktualisieren", systemImage: "arrow.clockwise", isEnabled: commission != nil || !isLoading) {
+            refreshRevision += 1
+        })
+        return actions
+    }
+
     var body: some View {
         Group {
             if isLoading && commission == nil {
@@ -165,25 +178,8 @@ struct CommissionDetailView: View {
         .navigationTitle(commission?.displayNumber ?? "Auftrag")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if let useUnitId = commission?.useUnitId, useUnitId > 0 {
-                    Button {
-                        openTeBe(useUnitId: useUnitId)
-                    } label: {
-                        Image(systemName: "hammer.fill")
-                            .font(.footnote)
-                    }
-                    .accessibilityLabel("Wohnung in TeBe öffnen")
-                }
-
-                Button {
-                    refreshRevision += 1
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .accessibilityLabel("Auftrag und aktuellen Reiter aktualisieren")
-                .accessibilityIdentifier("commission.reload")
-                .disabled(commission == nil && isLoading)
+            ToolbarItem(placement: .topBarTrailing) {
+                ToolbarActionsMenu(title: "Auftragsaktionen", identifier: "commission.actions", actions: toolbarActions)
             }
         }
         .refreshForCommissionChanges { await loadCommission(refresh: false) }
