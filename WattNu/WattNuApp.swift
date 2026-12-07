@@ -18,6 +18,8 @@ struct DatLaeuftApp: App {
 #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--layout-tests") {
                 MobileLayoutTestView()
+            } else if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+                Color.clear
             } else {
                 appContent
             }

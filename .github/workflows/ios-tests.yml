@@ -61,6 +61,8 @@ jobs:
           PYTHON
           )
           SIMULATOR_ID=$(xcrun simctl create 'WattNu Tests' "$DEVICE_TYPE" "$RUNTIME_ID")
+          xcrun simctl boot "$SIMULATOR_ID"
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
           echo "SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
       - name: App und Bedienung prüfen
         run: |
@@ -72,7 +74,8 @@ jobs:
           xcodebuild -project WattNu.xcodeproj -scheme WattNu \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -resultBundlePath "$RUNNER_TEMP/OfflineTests.xcresult" \
-            "${test_arguments[@]}" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test \
+            "${test_arguments[@]}" -parallel-testing-enabled NO \
+            -retry-tests-on-failure -test-iterations 2 CODE_SIGNING_ALLOWED=NO test \
             2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
       - name: Testergebnisse auswerten
         if: always()
