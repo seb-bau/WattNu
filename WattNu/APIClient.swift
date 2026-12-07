@@ -499,6 +499,28 @@ final class APIClient {
         return response.item
     }
 
+    func removeCommissionPriority(id: Int) async throws -> Commission {
+        try requireToken()
+        let response: ItemResponse<Commission> = try await send(
+            path: "/api/commissions/\(id)/priority",
+            method: "POST",
+            body: ["priority": "normal"]
+        )
+        return response.item
+    }
+
+    func fetchMapPoints(refresh: Bool = false) async throws -> [MapPoint] {
+        try requireToken()
+        let response: ListResponse<MapPoint> = try await request(path: "/api/map-points", refreshBeforeReturning: refresh)
+        return response.items.filter { $0.coordinate != nil }
+    }
+
+    func downloadMapPointLogo(path: String) async throws -> Data {
+        try requireToken()
+        guard path.hasPrefix("/api/map-points/") else { throw APIError.invalidResponse }
+        return try await performRaw(path: path, method: "GET", contentType: nil, accept: "image/png", bodyData: nil)
+    }
+
     func startCommission(id: Int) async throws -> Commission {
         try requireToken()
         let response: ItemResponse<Commission> = try await send(path: "/api/commissions/\(id)/start", method: "POST", body: EmptyRequest())

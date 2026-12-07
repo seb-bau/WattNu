@@ -35,6 +35,7 @@ struct SavedUserPreferences: Codable, Equatable {
     var inspectionTemplateId: Int?
     var lastCraftActivityId: Int?
     var lastFreeTimeTaskId: Int?
+    var showNotPresentInspectionAction: Bool?
 }
 
 @MainActor
@@ -89,6 +90,11 @@ final class UserPreferencesStore: ObservableObject {
     var relatedCommissionVisibility: RelatedCommissionVisibility {
         get { values.relatedCommissions.flatMap(RelatedCommissionVisibility.init(rawValue:)) ?? .mine }
         set { values.relatedCommissions = newValue.rawValue }
+    }
+
+    var showNotPresentInspectionAction: Bool {
+        get { values.showNotPresentInspectionAction ?? false }
+        set { values.showNotPresentInspectionAction = newValue }
     }
 
     var inspectionOwnerFilter: CommissionOwnerFilter {

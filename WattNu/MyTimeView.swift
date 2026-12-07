@@ -321,9 +321,20 @@ struct MyTimeView: View {
                 navigation.openCommission(id: commission.id)
             }
         } else {
-            entryContent(entry)
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) { freeTimeActions(entry) }
-                .contextMenu { freeTimeActions(entry) }
+            HStack(alignment: .top, spacing: 8) {
+                entryContent(entry)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if canChangeFreeTime(entry) {
+                    FreeTimeActionsView(
+                        edit: { editingFreeEntry = entry },
+                        delete: { freeEntryToDelete = entry }
+                    )
+                } else if deletingFreeEntryId == entry.id {
+                    ProgressView("Wird gelöscht …")
+                }
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) { freeTimeActions(entry) }
+            .contextMenu { freeTimeActions(entry) }
         }
     }
 

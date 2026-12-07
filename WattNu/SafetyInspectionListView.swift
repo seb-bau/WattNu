@@ -372,46 +372,25 @@ struct SafetyInspectionListView: View {
                 filterSheet
             }
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button {
-                        isFilterPresented = true
-                    } label: {
-                        Image(
-                            systemName: "line.3.horizontal.decrease.circle"
-                        )
-                    }
-                    .accessibilityLabel("Filter anzeigen")
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            isSearchVisible = !isSearchExpanded
-
-                            if !isSearchVisible {
-                                navigation.safetyInspectionSearchText = ""
+                ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarActionsMenu(title: "Prüfungsaktionen", identifier: "inspections.actions") {
+                        Button("Filter anzeigen", systemImage: "line.3.horizontal.decrease.circle") {
+                            isFilterPresented = true
+                        }
+                        Button(isSearchExpanded ? "Suche ausblenden" : "Suche anzeigen", systemImage: "magnifyingglass") {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                isSearchVisible = !isSearchExpanded
+                                if !isSearchVisible { navigation.safetyInspectionSearchText = "" }
                             }
                         }
-                    } label: {
-                        Image(
-                            systemName: isSearchExpanded
-                                ? "magnifyingglass.circle.fill"
-                                : "magnifyingglass"
-                        )
-                    }
-                    
-                    NavigationLink {
-                        CommissionMapView(
-                            initialDisplayMode: .safetyInspections
-                        )
-                    } label: {
-                        Image(systemName: "map")
-                    }
-                    .accessibilityLabel("Karte anzeigen")
-
-                    Button {
-                        Task {
-                            await loadInitialData()
+                        NavigationLink {
+                            CommissionMapView(initialDisplayMode: .safetyInspections)
+                        } label: {
+                            Label("Karte anzeigen", systemImage: "map")
                         }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
+                        Button("Aktualisieren", systemImage: "arrow.clockwise") {
+                            Task { await loadInitialData() }
+                        }
                     }
                 }
             }

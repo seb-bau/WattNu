@@ -125,6 +125,14 @@ struct AppSettingsView: View {
                     Text("Die Auswahl wird für Ihren Benutzer auf diesem Gerät gespeichert. Es werden nur aktive Aufträge angezeigt, auf die Sie Zugriff haben.")
                 }
 
+                Section {
+                    Toggle("„Nicht vorhanden“ direkt anzeigen", isOn: $preferences.showNotPresentInspectionAction)
+                } header: {
+                    Text("Prüfungen")
+                } footer: {
+                    Text("Zeigt die zusätzliche Aktion bei noch nicht bewerteten Prüfpunkten an, sofern dieses Ergebnis erlaubt ist. Die Auswahl wird für Ihren Benutzer auf diesem Gerät gespeichert.")
+                }
+
                 Section("Darstellung") {
                     Picker("Design", selection: $localSettings.appearanceMode) {
                         ForEach(AppAppearanceMode.allCases) { mode in

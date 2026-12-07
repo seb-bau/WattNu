@@ -208,42 +208,33 @@ struct CommissionListView: View {
                 }
             }
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button {
-                        isCreatePresented = true
-                    } label: {
-                        Image(
-                            systemName: "plus"
-                        )
-                    }
-                    .disabled(
-                        session.user?.craftsmanErpId == nil
-                    )
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            if isSearchVisible || !searchText.isEmpty {
-                                isSearchVisible = false
-                                preferences.values.commissionSearch = ""
-                            } else {
-                                isSearchVisible = true
+                ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarActionsMenu(title: "Auftragsaktionen", identifier: "commissions.actions") {
+                        Button("Auftrag erfassen", systemImage: "plus") {
+                            isCreatePresented = true
+                        }
+                        .disabled(session.user?.craftsmanErpId == nil)
+
+                        Button(isSearchVisible || !searchText.isEmpty ? "Suche ausblenden" : "Suche anzeigen", systemImage: "magnifyingglass") {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                if isSearchVisible || !searchText.isEmpty {
+                                    isSearchVisible = false
+                                    preferences.values.commissionSearch = ""
+                                } else {
+                                    isSearchVisible = true
+                                }
                             }
                         }
-                    } label: {
-                        Image(systemName: isSearchVisible || !searchText.isEmpty ? "magnifyingglass.circle.fill" : "magnifyingglass")
-                    }
 
-                    NavigationLink {
-                        CommissionMapView(commissions: items)
-                    } label: {
-                        Image(systemName: "map")
-                    }
-
-                    Button {
-                        Task {
-                            await loadInitialData()
+                        NavigationLink {
+                            CommissionMapView(commissions: items)
+                        } label: {
+                            Label("Karte anzeigen", systemImage: "map")
                         }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
+
+                        Button("Aktualisieren", systemImage: "arrow.clockwise") {
+                            Task { await loadInitialData() }
+                        }
                     }
                 }
             }

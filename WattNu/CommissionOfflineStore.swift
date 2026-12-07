@@ -145,6 +145,7 @@ final class CommissionOfflineStore: ObservableObject {
 
     func handles(path: String, method: String) -> Bool {
         if path.hasPrefix("offline-commission-photo/") { return true }
+        if path == "/api/map-points" || path.hasPrefix("/api/map-points/") { return method == "GET" }
         if path.hasPrefix("/api/commissions") || path == Self.objectSearchPath { return true }
         if path == "/api/mobile/config" { return method == "GET" && hasBoundSession }
         return method == "GET" && (["/api/time-tasks", "/api/time-tasks/search", "/api/inventory/search", "/api/inventory/lookup", "/api/inventory/locations", "/api/appointment-windows", "/api/my-time"].contains(path))
@@ -665,14 +666,14 @@ final class CommissionOfflineStore: ObservableObject {
             let key = CommissionOfflineResource.key("/api/my-time", [CommissionOfflineQuery(name: "date", value: Formatters.apiDateText(date))])
             if snapshot.resources[key] == nil, !snapshot.preparation.contains(key) { snapshot.preparation.append(key) }
         }
-        for path in ["/api/mobile/config", "/api/time-tasks", "/api/inventory/locations", "/api/appointment-windows", "/api/commissions/simple-create-options", "/api/commissions/users"] {
+        for path in ["/api/map-points", "/api/mobile/config", "/api/time-tasks", "/api/inventory/locations", "/api/appointment-windows", "/api/commissions/simple-create-options", "/api/commissions/users"] {
             if snapshot.resources[path] == nil, !suspendedPreparationKeys.contains(path), !snapshot.preparation.contains(path) { snapshot.preparation.append(path) }
         }
     }
 
     private func collectMedia(_ value: Any) {
         if let object = value as? [String: Any] {
-            for key in ["content_path", "thumbnail_path"] {
+            for key in ["content_path", "thumbnail_path", "logo_path"] {
                 if let path = object[key] as? String, snapshot.media[path] == nil,
                    !suspendedPreparationKeys.contains(path), !snapshot.preparation.contains(path) { snapshot.preparation.append(path) }
             }
@@ -813,6 +814,10 @@ private extension CommissionOfflineStore {
             if basePath == parent { source = ["item": commission] }
             else { source = try collectionPayload(basePath, resources: resources) }
             var value: [String: Any] = ["path": basePath, "query": [], "value": CommissionOfflineJSON.normalized(path: basePath, payload: source, targetID: targetID)]
+            if path.hasSuffix("/priority"), var baseline = value["value"] as? [String: Any] {
+                baseline["is_high_priority"] = commission["is_high_priority"] ?? false
+                value["value"] = baseline
+            }
             if let targetID { value["target_id"] = targetID }
             base = try CommissionOfflineJSON.data(value)
         }
@@ -841,6 +846,13 @@ private extension CommissionOfflineStore {
             }
             let photosPath = "/api/commissions/\(id)/photos"
             snapshot.resources[photosPath] = CommissionOfflineResource(path: photosPath, query: [], data: try CommissionOfflineJSON.data(["items": photos]), fetchedAt: Date())
+        } else if path.hasSuffix("/priority") {
+            guard method == "POST", fields["priority"] as? String == "normal", commission["can_edit"] as? Bool == true else {
+                snapshot = previous
+                throw InspectionOfflineError.message("Die hohe Priorität kann für diesen Auftrag nicht entfernt werden.")
+            }
+            commission["is_high_priority"] = false
+            result = ["item": commission]
         } else if path.hasSuffix("/start") || path.hasSuffix("/reject") || path.hasSuffix("/complete") {
             if path.hasSuffix("/start") { commission["local_status"] = "in_progress" }
             else {

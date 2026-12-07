@@ -535,8 +535,10 @@ struct InspectionBuildingView: View {
                     "Besuch / Wiedervorlage",
                     systemImage: "calendar.badge.clock"
                 )
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .compositingGroup()
+            .buttonStyle(.borderless)
         }
     }
 }
