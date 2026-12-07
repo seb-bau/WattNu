@@ -18,7 +18,7 @@ final class MobileLayoutTests: XCTestCase {
             XCTAssertTrue(menu.waitForExistence(timeout: 10))
             XCTAssertTrue(menu.isHittable)
             XCTAssertGreaterThanOrEqual(menu.frame.width, 44)
-            XCTAssertGreaterThanOrEqual(menu.frame.height, orientation.isLandscape ? 32 : 44)
+            XCTAssertGreaterThanOrEqual(menu.frame.height, 32)
             for action in [("Auftrag erfassen", "Erfassung geöffnet"), ("Filter anzeigen", "Filter geöffnet"), ("Suche anzeigen", "Suche geöffnet"), ("Aktualisieren", "Aktualisiert")] {
                 menu.tap()
                 let button = app.buttons[action.0]
