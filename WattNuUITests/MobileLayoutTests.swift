@@ -9,7 +9,7 @@ final class MobileLayoutTests: XCTestCase {
     @MainActor
     func testActionsAndSortingRemainReachableAfterRotation() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--layout-tests"]
+        app.launchArguments = ["--layout-tests", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
         app.launch()
         defer { XCUIDevice.shared.orientation = .portrait }
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
@@ -44,7 +44,9 @@ final class MobileLayoutTests: XCTestCase {
             newest.tap()
             XCTAssertEqual(sort.value as? String, "Erstellt: neueste zuerst")
             XCTAssertLessThan(sort.frame.height, 60)
-            XCTAssertLessThan(app.otherElements["commissions.filterHeader"].frame.height, 110)
+            let count = app.staticTexts["commissions.resultCount"]
+            XCTAssertTrue(count.exists)
+            XCTAssertLessThan(count.frame.maxY - sort.frame.minY, 90, app.debugDescription)
             app.buttons["Freie Zeit bearbeiten"].tap()
             XCTAssertTrue(app.staticTexts["Bearbeitung geöffnet"].waitForExistence(timeout: 5))
             XCTAssertFalse(app.staticTexts["Löschung angefordert"].exists)

@@ -9,6 +9,7 @@ struct CommissionFilterBarView: View {
     let currentUserId: Int?
     let resultCount: Int
     @State private var activeFilter: FilterKind?
+    @ScaledMetric(relativeTo: .subheadline) private var filterHeight: CGFloat = 44
 
     private enum FilterKind: String, Identifiable {
         case owner = "Zuständigkeit"
@@ -46,12 +47,15 @@ struct CommissionFilterBarView: View {
                     .accessibilityIdentifier("commissions.sort")
             }
             .font(.subheadline)
+            .frame(height: filterHeight)
             .buttonStyle(.borderless)
 
             Text("\(resultCount) Aufträge")
                 .font(.caption)
+                .lineLimit(1)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityIdentifier("commissions.resultCount")
         }
         .padding(.horizontal)
         .padding(.vertical, 4)
