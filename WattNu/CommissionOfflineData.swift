@@ -296,9 +296,11 @@ enum CommissionOfflineJSON {
             }
             if isCommission, let item, let id = item["id"] as? Int {
                 let path = "/api/commissions/\(id)"
-                if result[path] == nil { keysByPath[path, default: []].append(path) }
-                result[path] = CommissionOfflineResource(path: path, query: [], data: Data(), fetchedAt: .distantPast)
-                changedPayloads[path] = ["item": item]
+                if !operation.path.hasSuffix("/priority") || result[path] == nil {
+                    if result[path] == nil { keysByPath[path, default: []].append(path) }
+                    result[path] = CommissionOfflineResource(path: path, query: [], data: Data(), fetchedAt: .distantPast)
+                    changedPayloads[path] = ["item": item]
+                }
             }
         }
         for (key, payload) in changedPayloads {
