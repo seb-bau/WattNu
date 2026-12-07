@@ -25,7 +25,7 @@ final class MobileLayoutTests: XCTestCase {
                 scrollTo(button, in: app)
                 XCTAssertTrue(button.isHittable)
                 button.tap()
-                XCTAssertTrue(app.staticTexts[action.1].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.staticTexts[action.1].waitForExistence(timeout: 5), app.debugDescription)
                 if action.0 == "Auftrag erfassen" || action.0 == "Filter anzeigen" {
                     app.buttons["Schließen"].tap()
                 }

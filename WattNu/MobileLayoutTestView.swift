@@ -7,18 +7,21 @@ struct MobileLayoutTestView: View {
     @State private var sortMode: CommissionSortMode = .oldestFirst
     @State private var actionMessage = "Bereit"
     @State private var isMapPresented = false
-    @State private var isFormPresented = false
-    @State private var formTitle = ""
+    @State private var activeForm: FormTarget?
+
+    private enum FormTarget: String, Identifiable {
+        case create = "Erfassung geöffnet"
+        case filter = "Filter geöffnet"
+        var id: String { rawValue }
+    }
 
     private var actions: [ToolbarAction] {
         [
             ToolbarAction(id: "create", title: "Auftrag erfassen", systemImage: "plus") {
-                formTitle = "Erfassung geöffnet"
-                isFormPresented = true
+                activeForm = .create
             },
             ToolbarAction(id: "filter", title: "Filter anzeigen", systemImage: "line.3.horizontal.decrease.circle") {
-                formTitle = "Filter geöffnet"
-                isFormPresented = true
+                activeForm = .filter
             },
             ToolbarAction(id: "search", title: "Suche anzeigen", systemImage: "magnifyingglass") { actionMessage = "Suche geöffnet" },
             ToolbarAction(id: "map", title: "Karte anzeigen", systemImage: "map") { isMapPresented = true },
@@ -56,12 +59,12 @@ struct MobileLayoutTestView: View {
             .navigationDestination(isPresented: $isMapPresented) {
                 Text("Karte geöffnet").navigationTitle("Karte")
             }
-            .sheet(isPresented: $isFormPresented) {
+            .sheet(item: $activeForm) { form in
                 NavigationStack {
-                    Text(formTitle)
+                    Text(form.rawValue)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                Button("Schließen") { isFormPresented = false }
+                                Button("Schließen") { activeForm = nil }
                             }
                         }
                 }
