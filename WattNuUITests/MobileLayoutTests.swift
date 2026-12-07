@@ -67,7 +67,7 @@ final class MobileLayoutTests: XCTestCase {
             menu.tap()
             let refresh = app.buttons["Aktualisieren"]
             scrollTo(refresh, in: app)
-            XCTAssertTrue(refresh.isHittable)
+            XCTAssertTrue(refresh.isHittable, app.debugDescription)
             refresh.tap()
             XCTAssertTrue(app.staticTexts["Aktualisiert"].waitForExistence(timeout: 5))
             let sort = app.buttons["commissions.sort"]
@@ -85,7 +85,7 @@ final class MobileLayoutTests: XCTestCase {
         for _ in 0..<5 {
             if button.exists && button.isHittable { return }
             let lists = app.collectionViews.allElementsBoundByIndex + app.tables.allElementsBoundByIndex
-            guard let list = lists.first(where: { $0.isHittable }) else { return }
+            guard let list = lists.last else { return }
             list.swipeUp()
         }
     }
