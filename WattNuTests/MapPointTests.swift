@@ -1,7 +1,9 @@
+import CoreLocation
 import Foundation
 import Testing
 @testable import WattNu
 
+@MainActor
 struct MapPointTests {
     @Test func backendPointIncludesOwnLogoAndDirections() throws {
         let data = Data(#"{"id":7,"title":"Ladestation","description":"Zwei Ladepunkte","latitude":51.614,"longitude":7.529,"logo_path":"/api/map-points/7/logo/abc"}"#.utf8)

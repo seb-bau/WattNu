@@ -718,6 +718,7 @@ final class CommissionOfflineStore: ObservableObject {
                 attempted.formUnion(selected)
                 let documents = selected.filter {
                     !$0.contains("/content") && !$0.contains("/thumbnail")
+                        && !$0.contains("/logo/")
                         && !["/api/my-time", "/api/mobile/config"].contains(resourceForKey($0).path)
                 }
                 if !documents.isEmpty {
