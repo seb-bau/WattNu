@@ -21,7 +21,30 @@ struct CommissionListView: View {
     @State private var loadRevision = 0
     @State private var errorMessage: String?
     @State private var isCreatePresented = false
+    @State private var isMapPresented = false
     
+    private var toolbarActions: [ToolbarAction] {
+        [
+            ToolbarAction(id: "create", title: "Auftrag erfassen", systemImage: "plus", isEnabled: session.user?.craftsmanErpId != nil) {
+                isCreatePresented = true
+            },
+            ToolbarAction(id: "search", title: isSearchVisible || !searchText.isEmpty ? "Suche ausblenden" : "Suche anzeigen", systemImage: "magnifyingglass") {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    if isSearchVisible || !searchText.isEmpty {
+                        isSearchVisible = false
+                        preferences.values.commissionSearch = ""
+                    } else {
+                        isSearchVisible = true
+                    }
+                }
+            },
+            ToolbarAction(id: "map", title: "Karte anzeigen", systemImage: "map") { isMapPresented = true },
+            ToolbarAction(id: "reload", title: "Aktualisieren", systemImage: "arrow.clockwise") {
+                Task { await loadInitialData() }
+            }
+        ]
+    }
+
     private var statusFilteredCommissions: [Commission] {
         if statusFilter == .unreadInfos {
             return commissions.filter {
@@ -209,34 +232,11 @@ struct CommissionListView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ToolbarActionsMenu(title: "Auftragsaktionen", identifier: "commissions.actions") {
-                        Button("Auftrag erfassen", systemImage: "plus") {
-                            isCreatePresented = true
-                        }
-                        .disabled(session.user?.craftsmanErpId == nil)
-
-                        Button(isSearchVisible || !searchText.isEmpty ? "Suche ausblenden" : "Suche anzeigen", systemImage: "magnifyingglass") {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                if isSearchVisible || !searchText.isEmpty {
-                                    isSearchVisible = false
-                                    preferences.values.commissionSearch = ""
-                                } else {
-                                    isSearchVisible = true
-                                }
-                            }
-                        }
-
-                        NavigationLink {
-                            CommissionMapView(commissions: items)
-                        } label: {
-                            Label("Karte anzeigen", systemImage: "map")
-                        }
-
-                        Button("Aktualisieren", systemImage: "arrow.clockwise") {
-                            Task { await loadInitialData() }
-                        }
-                    }
+                    ToolbarActionsMenu(title: "Auftragsaktionen", identifier: "commissions.actions", actions: toolbarActions)
                 }
+            }
+            .navigationDestination(isPresented: $isMapPresented) {
+                CommissionMapView(commissions: items)
             }
             .navigationDestination(for: Commission.self) { commission in
                 CommissionDetailView(commissionId: commission.id)

@@ -927,7 +927,7 @@ struct SafetyInspectionResultEditorView: View {
                    ).isEmpty {
                     Text(
                         selectedState == "not_present"
-                            ? "Für den Abschluss fehlt die Begründung."
+                            ? "Bitte eine Begründung eingeben."
                             : "Für den Abschluss fehlt die Mangelbeschreibung."
                     )
                     .font(.caption)

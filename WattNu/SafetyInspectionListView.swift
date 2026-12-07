@@ -14,11 +14,30 @@ struct SafetyInspectionListView: View {
     @State private var inspectionUsers: [AppUser] = []
     @State private var isSearchVisible = false
     @State private var isFilterPresented = false
+    @State private var isMapPresented = false
     @State private var isLoading = false
     @State private var isLoadingUsers = false
     @State private var usersLoadRevision = 0
     @State private var loadRevision = 0
     @State private var errorMessage: String?
+    private var toolbarActions: [ToolbarAction] {
+        [
+            ToolbarAction(id: "filter", title: "Filter anzeigen", systemImage: "line.3.horizontal.decrease.circle") {
+                isFilterPresented = true
+            },
+            ToolbarAction(id: "search", title: isSearchExpanded ? "Suche ausblenden" : "Suche anzeigen", systemImage: "magnifyingglass") {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isSearchVisible = !isSearchExpanded
+                    if !isSearchVisible { navigation.safetyInspectionSearchText = "" }
+                }
+            },
+            ToolbarAction(id: "map", title: "Karte anzeigen", systemImage: "map") { isMapPresented = true },
+            ToolbarAction(id: "reload", title: "Aktualisieren", systemImage: "arrow.clockwise") {
+                Task { await loadInitialData() }
+            }
+        ]
+    }
+
     private var visitFilter: InspectionVisitFilter {
         InspectionVisitFilter(rawValue: preferences.values.inspectionVisit) ?? .all
     }
@@ -373,26 +392,11 @@ struct SafetyInspectionListView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ToolbarActionsMenu(title: "Prüfungsaktionen", identifier: "inspections.actions") {
-                        Button("Filter anzeigen", systemImage: "line.3.horizontal.decrease.circle") {
-                            isFilterPresented = true
-                        }
-                        Button(isSearchExpanded ? "Suche ausblenden" : "Suche anzeigen", systemImage: "magnifyingglass") {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                isSearchVisible = !isSearchExpanded
-                                if !isSearchVisible { navigation.safetyInspectionSearchText = "" }
-                            }
-                        }
-                        NavigationLink {
-                            CommissionMapView(initialDisplayMode: .safetyInspections)
-                        } label: {
-                            Label("Karte anzeigen", systemImage: "map")
-                        }
-                        Button("Aktualisieren", systemImage: "arrow.clockwise") {
-                            Task { await loadInitialData() }
-                        }
-                    }
+                    ToolbarActionsMenu(title: "Prüfungsaktionen", identifier: "inspections.actions", actions: toolbarActions)
                 }
+            }
+            .navigationDestination(isPresented: $isMapPresented) {
+                CommissionMapView(initialDisplayMode: .safetyInspections)
             }
             .navigationDestination(for: InspectionBuildingRoute.self) { route in
                 InspectionBuildingView(route: route)

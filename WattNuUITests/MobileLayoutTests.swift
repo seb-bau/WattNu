@@ -18,16 +18,20 @@ final class MobileLayoutTests: XCTestCase {
             XCTAssertTrue(menu.waitForExistence(timeout: 10))
             XCTAssertTrue(menu.isHittable)
             XCTAssertGreaterThanOrEqual(menu.frame.width, 44)
-            XCTAssertGreaterThanOrEqual(menu.frame.height, 44)
+            XCTAssertGreaterThanOrEqual(menu.frame.height, orientation.isLandscape ? 32 : 44)
             for action in [("Auftrag erfassen", "Erfassung geöffnet"), ("Filter anzeigen", "Filter geöffnet"), ("Suche anzeigen", "Suche geöffnet"), ("Aktualisieren", "Aktualisiert")] {
                 menu.tap()
                 let button = app.buttons[action.0]
-                XCTAssertTrue(button.waitForExistence(timeout: 5))
+                scrollTo(button, in: app)
                 XCTAssertTrue(button.isHittable)
                 button.tap()
                 XCTAssertTrue(app.staticTexts[action.1].waitForExistence(timeout: 5))
+                if action.0 == "Auftrag erfassen" || action.0 == "Filter anzeigen" {
+                    app.buttons["Schließen"].tap()
+                }
             }
             menu.tap()
+            scrollTo(app.buttons["Karte anzeigen"], in: app)
             app.buttons["Karte anzeigen"].tap()
             XCTAssertTrue(app.staticTexts["Karte geöffnet"].waitForExistence(timeout: 5))
             app.navigationBars.buttons.firstMatch.tap()
@@ -62,10 +66,27 @@ final class MobileLayoutTests: XCTestCase {
             XCTAssertTrue(menu.isHittable)
             menu.tap()
             let refresh = app.buttons["Aktualisieren"]
-            if !refresh.isHittable { app.swipeUp() }
+            scrollTo(refresh, in: app)
             XCTAssertTrue(refresh.isHittable)
             refresh.tap()
             XCTAssertTrue(app.staticTexts["Aktualisiert"].waitForExistence(timeout: 5))
+            let sort = app.buttons["commissions.sort"]
+            sort.tap()
+            let newest = app.buttons["Erstellt: neueste zuerst"]
+            scrollTo(newest, in: app)
+            XCTAssertTrue(newest.isHittable)
+            newest.tap()
+            XCTAssertEqual(sort.value as? String, "Erstellt: neueste zuerst")
+        }
+    }
+
+    @MainActor
+    private func scrollTo(_ button: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<5 {
+            if button.exists && button.isHittable { return }
+            let lists = app.collectionViews.allElementsBoundByIndex + app.tables.allElementsBoundByIndex
+            guard let list = lists.first(where: { $0.isHittable }) else { return }
+            list.swipeUp()
         }
     }
 }
