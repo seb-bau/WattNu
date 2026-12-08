@@ -469,8 +469,10 @@ struct CommissionOfflineTests {
         #expect(!reused.canRetryClosedRejection)
         store.setActive(false)
         try store.retrySynchronization()
-        #expect(store.snapshot.operations.first?.blocked == false)
-        #expect(store.snapshot.operations.first?.id == operationID)
+        let retried = try #require(store.snapshot.operations.first)
+        #expect(!retried.blocked)
+        #expect(retried.id == operationID)
+        #expect(SynchronizationItem(operation: retried).requests.first?.httpStatus == 409)
         store.setActive(true)
         try await waitUntil { store.snapshot.operations.first?.blocked == true && store.canResolve(groupID: 10) }
         #expect(store.snapshot.operations.count == 1)
@@ -486,6 +488,7 @@ struct CommissionOfflineTests {
         #expect(!restored.blocked)
         #expect(restored.id == operationID)
         #expect(try CommissionOfflineJSON.object(restored.body)["reason"] as? String == reason)
+        #expect(SynchronizationItem(operation: restored).requests.first?.httpStatus == 409)
         reopened.setActive(true)
         try await waitUntil { reopened.snapshot.operations.isEmpty }
         reopened.setActive(false)
