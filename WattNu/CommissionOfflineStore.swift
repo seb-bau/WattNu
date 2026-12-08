@@ -67,6 +67,7 @@ final class CommissionOfflineStore: ObservableObject {
             }
             rootURL = root
             accountKey = key
+            clearStoredInventoryLookupMisses()
             if snapshot.queueVersion != 2 || snapshot.deviceID == nil {
                 snapshot.deviceID = snapshot.deviceID ?? UUID().uuidString.lowercased()
                 snapshot.queueVersion = 2
@@ -206,6 +207,20 @@ final class CommissionOfflineStore: ObservableObject {
         snapshot.preparationErrors[key] = nil
         snapshot.preparationErrorDates?[key] = nil
         snapshot.preparationRequests?[key] = nil
+    }
+
+    private func clearStoredInventoryLookupMisses() {
+        let path = "/api/inventory/lookup"
+        for key in snapshot.preparationErrors.keys.sorted() where resourceForKey(key).path == path {
+            let request = snapshot.preparationRequests?[key]
+            let confirmedMiss = request?.method == "GET" && request?.path == path && request?.httpStatus == 404
+            let legacyMiss = request == nil && snapshot.preparationErrors[key] == "Die Daten konnten nicht geladen werden (404)."
+            guard confirmedMiss || legacyMiss else { continue }
+            snapshot.preparation.removeAll { $0 == key }
+            clearPreparationError(key)
+            snapshot.suspendedPreparationKeys?.remove(key)
+            snapshot.resources[key] = nil
+        }
     }
 
     private func setPreparationError(_ message: String, for key: String, request: SynchronizationRequest? = nil) {
@@ -567,7 +582,9 @@ final class CommissionOfflineStore: ObservableObject {
                 let query = (item["query"] as? [[String: String]] ?? []).map { CommissionOfflineQuery(name: $0["name"] ?? "", value: $0["value"] ?? "") }
                 let key = CommissionOfflineResource.key(path, query)
                 if let current = snapshot.resources[key], current.requestDate > requestedAt { continue }
-                if status < 400, let value = item["payload"], !(value is NSNull) {
+                let lookupMiss = path == "/api/inventory/lookup" && status == 404
+                let value: Any? = lookupMiss ? ["item": NSNull()] : item["payload"]
+                if (status < 400 || lookupMiss), let value, !(value is NSNull) {
                     snapshot.suspendedPreparationKeys?.remove(key)
                     var visibleValue = value
                     if path == "/api/commissions", var object = value as? [String: Any] {
