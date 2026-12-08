@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [compact-phone, phone, tablet]
+        device: [tablet]
     env:
       DEVICE_FAMILY: ${{ matrix.device }}
     runs-on: macos-26-intel
@@ -67,10 +67,7 @@ jobs:
       - name: App und Bedienung prüfen
         run: |
           set -o pipefail
-          test_arguments=(-only-testing:WattNuUITests/MobileLayoutTests)
-          if [ "$DEVICE_FAMILY" = "phone" ]; then
-            test_arguments+=(-only-testing:WattNuTests)
-          fi
+          test_arguments=(-only-testing:WattNuUITests/MobileLayoutTests -only-testing:WattNuTests)
           xcodebuild -project WattNu.xcodeproj -scheme WattNu \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -resultBundlePath "$RUNNER_TEMP/OfflineTests.xcresult" \

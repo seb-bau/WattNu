@@ -9,10 +9,12 @@ struct CommissionPreparationTests {
     private let baseURL = URL(string: "https://preparation.example.invalid")!
     private let user = AppUser(id: 1, email: "one@example.invalid", displayName: "One", craftsmanErpId: nil, isAdmin: false, isForeman: false)
 
-    private func fixture(dates: [String], cached: Bool = false, queued: Bool = true, oldErrors: Bool = false, infos: [[String: Any]]? = nil, resources: [CommissionOfflineResource] = [], preparationErrors: [String: String] = [:], operations: [CommissionOfflineOperation] = [], preparation: [String]? = nil) throws -> PreparationFixture {
+    private func fixture(dates: [String], cached: Bool = false, queued: Bool = true, oldErrors: Bool = false, infos: [[String: Any]]? = nil, resources: [CommissionOfflineResource] = [], preparationErrors: [String: String] = [:], operations: [CommissionOfflineOperation] = [], preparation: [String]? = nil, preparationRequests: [String: SynchronizationRequest]? = nil, preparationErrorDates: [String: Date]? = nil) throws -> PreparationFixture {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         var snapshot = CommissionOfflineSnapshot()
         snapshot.preparationErrors = preparationErrors
+        snapshot.preparationRequests = preparationRequests
+        snapshot.preparationErrorDates = preparationErrorDates
         snapshot.operations = operations
         let userData = try CommissionOfflineJSON.object(JSONEncoder().encode(user))
         let parent = "/api/commissions/10"
@@ -113,8 +115,71 @@ struct CommissionPreparationTests {
         try CommissionOfflineJSON.data(["items": [["path": "/api/commissions/10/infos", "query": [], "status": 200, "payload": ["items": items]]]])
     }
 
-    private func resourceResponse(path: String, query: [CommissionOfflineQuery] = [], payload: [String: Any]) throws -> Data {
-        try CommissionOfflineJSON.data(["items": [["path": path, "query": query.map { ["name": $0.name, "value": $0.value] }, "status": 200, "payload": payload]]])
+    private func resourceResponse(path: String, query: [CommissionOfflineQuery] = [], status: Int = 200, payload: [String: Any]) throws -> Data {
+        try CommissionOfflineJSON.data(["items": [["path": path, "query": query.map { ["name": $0.name, "value": $0.value] }, "status": status, "payload": payload]]])
+    }
+
+    @Test func inventoryLookupMissesClearOldReportsAndKeepTextSearchAvailable() async throws {
+        let path = "/api/inventory/lookup"
+        let query = [CommissionOfflineQuery(name: "code", value: "Schraube")]
+        let key = CommissionOfflineResource.key(path, query)
+        let known = path + "?code=known"
+        let legacy = path + "?code=legacy"
+        let errors = [key: "Alter Ladefehler ohne HTTP-Status", known: "Kein Treffer.", legacy: "Die Daten konnten nicht geladen werden (404)."]
+        let requests = [known: try #require(SynchronizationRequest(method: "GET", path: path, httpStatus: 404))]
+        let dates = Dictionary(uniqueKeysWithValues: errors.keys.map { ($0, Date()) })
+        let fixture = try fixture(dates: [], preparationErrors: errors, preparationRequests: requests, preparationErrorDates: dates)
+        defer { fixture.close() }
+        #expect(fixture.store.snapshot.preparationErrors == [key: errors[key]!])
+        #expect(fixture.store.snapshot.preparation == [key])
+        #expect(fixture.store.snapshot.preparationErrorDates?[known] == nil)
+        #expect(fixture.store.snapshot.preparationErrorDates?[legacy] == nil)
+        #expect(fixture.store.snapshot.preparationRequests?.isEmpty != false)
+
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let reporter = SynchronizationReporter(defaults: defaults)
+        var counts: [Int] = []
+        let original = SynchronizationReport(deviceID: "device", appVersion: "1", appBuild: "1", entries: fixture.store.preparationIssues.map(SynchronizationReportEntry.init(issue:)))
+        await reporter.sendIfNeeded(original, baseURL: baseURL, userID: user.id) { counts.append($0.totalEntries) }
+
+        let searchPath = "/api/inventory/search"
+        let searchQuery = [CommissionOfflineQuery(name: "q", value: "Schraube"), CommissionOfflineQuery(name: "limit", value: "12")]
+        let item: [String: Any] = ["id": 90, "item_number": "A-90", "name": "Schraube", "unit": "Stück", "qr_code_payload": "A-90", "stock_quantity": 10, "reorder_level": 0]
+        fixture.scenario.setReplies([
+            .response(200, try resourceResponse(path: path, query: query, status: 404, payload: [:])),
+            .response(200, try resourceResponse(path: searchPath, query: searchQuery, payload: ["items": [item]])),
+        ], for: "/api/mobile/offline-data")
+        let client = apiClient(fixture)
+        do {
+            _ = try await client.lookupInventory(code: "Schraube")
+            Issue.record("Ein fehlender Artikel darf nicht als Treffer zurückgegeben werden.")
+        } catch APIError.inventoryItemNotFound {
+            #expect(APIError.inventoryItemNotFound.localizedDescription == "Kein Artikel gefunden.")
+        }
+        #expect(try await client.searchInventory(query: "Schraube").map(\.id) == [90])
+        #expect(fixture.store.snapshot.preparation.isEmpty)
+        #expect(fixture.store.snapshot.preparationErrors.isEmpty)
+        #expect(fixture.store.snapshot.preparationErrorDates?.isEmpty != false)
+        #expect(fixture.store.snapshot.preparationRequests?.isEmpty != false)
+        let cleared = SynchronizationReport(deviceID: "device", appVersion: "1", appBuild: "1", entries: fixture.store.preparationIssues.map(SynchronizationReportEntry.init(issue:)))
+        await reporter.sendIfNeeded(cleared, baseURL: baseURL, userID: user.id) { counts.append($0.totalEntries) }
+        #expect(counts == [1, 0])
+
+        let reopened = fixture.makeStore()
+        reopened.setActive(false)
+        try reopened.bind(user: user, baseURL: baseURL, token: fixture.token)
+        client.commissionStore = reopened
+        do {
+            _ = try await client.lookupInventory(code: "Schraube")
+            Issue.record("Ein fehlender Artikel muss auch nach dem Neustart ein leeres Suchergebnis bleiben.")
+        } catch APIError.inventoryItemNotFound {}
+        #expect(reopened.snapshot.preparation.isEmpty)
+        #expect(reopened.preparationIssues.isEmpty)
+        reopened.setActive(true)
+        await Task.yield()
+        #expect(fixture.scenario.count("/api/mobile/offline-data") == 2)
     }
 
     private func photo(_ id: Int, context: String) -> [String: Any] {

@@ -11,6 +11,7 @@ enum APIError: LocalizedError {
     case invalidBaseURL
     case invalidResponse
     case invalidCommissionObject
+    case inventoryItemNotFound
     case unauthorized
     case serverStatus(Int, String)
     case missingToken
@@ -31,6 +32,8 @@ enum APIError: LocalizedError {
             return "Die Antwort des Servers ist ungültig."
         case .invalidCommissionObject:
             return "Bitte eine Wirtschaftseinheit, ein Gebäude oder einen Mietvertrag auswählen."
+        case .inventoryItemNotFound:
+            return "Kein Artikel gefunden."
         case .unauthorized:
             return "Die Anmeldung ist abgelaufen oder ungültig."
         case .serverStatus(let status, let message):
@@ -751,10 +754,11 @@ final class APIClient {
 
     func lookupInventory(code: String) async throws -> InventoryItem {
         try requireToken()
-        let response: ItemResponse<InventoryItem> = try await request(path: "/api/inventory/lookup", queryItems: [
+        let response: ItemResponse<InventoryItem?> = try await request(path: "/api/inventory/lookup", queryItems: [
             URLQueryItem(name: "code", value: code)
         ])
-        return response.item
+        guard let item = response.item else { throw APIError.inventoryItemNotFound }
+        return item
     }
     
     func searchInventory(
@@ -1424,6 +1428,10 @@ final class APIClient {
 
         if httpResponse.statusCode == 401 {
             throw APIError.unauthorized
+        }
+
+        if httpResponse.statusCode == 404, path == "/api/inventory/lookup" {
+            throw APIError.inventoryItemNotFound
         }
 
         guard 200..<300 ~= httpResponse.statusCode else {
