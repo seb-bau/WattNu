@@ -6,6 +6,7 @@ on:
   push:
     branches: [main]
     paths: ['WattNu/**', 'WattNuTests/**', 'WattNuUITests/**', 'WattNu.xcodeproj/**', '.github/workflows/ios-tests.yml']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,94 +17,99 @@ concurrency:
 
 jobs:
   ios-tests:
-    name: iOS prüfen (${{ matrix.device }})
-    strategy:
-      fail-fast: false
-      matrix:
-        device: [tablet]
-    env:
-      DEVICE_FAMILY: ${{ matrix.device }}
-    runs-on: macos-26-intel
+    name: iOS prüfen (tablet)
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
       - name: Xcode auswählen
-        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-      - name: Simulator einrichten
+        timeout-minutes: 1
         run: |
-          xcrun simctl list runtimes --json > "$RUNNER_TEMP/runtimes.json"
-          RUNTIME_ID=$(python3 - "$RUNNER_TEMP/runtimes.json" <<'PY'
-          import json, sys
-          runtimes = [item for item in json.load(open(sys.argv[1]))['runtimes'] if item.get('isAvailable') and item['name'].startswith('iOS 26')]
-          runtimes.sort(key=lambda item: tuple(map(int, item['version'].split('.'))))
-          if not runtimes:
-              raise SystemExit('Keine verfügbare iOS-26-Laufzeit gefunden.')
-          print(runtimes[-1]['identifier'])
-          PY
-          )
-          xcrun simctl list devicetypes --json > "$RUNNER_TEMP/device-types.json"
-          DEVICE_TYPE=$(python3 - "$RUNNER_TEMP/device-types.json" "$DEVICE_FAMILY" <<'PYTHON'
-          import json, sys
-          devices = json.load(open(sys.argv[1]))['devicetypes']
-          family = sys.argv[2]
-          preferred = {
-              'compact-phone': ['iPhone SE (3rd generation)', 'iPhone 16e'],
-              'phone': ['iPhone 17', 'iPhone 16'],
-              'tablet': ['iPad mini (A17 Pro)', 'iPad mini (6th generation)'],
-          }[family]
-          match = next((item for name in preferred for item in devices if item['name'] == name), None)
-          if match is None:
-              prefix = 'iPad' if family == 'tablet' else 'iPhone'
-              match = next(item for item in reversed(devices) if item['name'].startswith(prefix))
-          print(match['identifier'])
-          PYTHON
-          )
-          SIMULATOR_ID=$(xcrun simctl create 'WattNu Tests' "$DEVICE_TYPE" "$RUNTIME_ID")
-          xcrun simctl boot "$SIMULATOR_ID"
-          xcrun simctl bootstatus "$SIMULATOR_ID" -b
-          echo "SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
-      - name: App und Bedienung prüfen
+          sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+          xcodebuild -version
+      - name: Simulator einrichten
+        timeout-minutes: 3
         run: |
           set -o pipefail
-          test_arguments=(-only-testing:WattNuUITests/MobileLayoutTests -only-testing:WattNuTests)
+          xcrun simctl list devices available --json > "$RUNNER_TEMP/devices.json"
+          SIMULATOR_ID=$(python3 - "$RUNNER_TEMP/devices.json" <<'PY'
+          import json, sys
+          devices = json.load(open(sys.argv[1]))['devices'].get('com.apple.CoreSimulator.SimRuntime.iOS-26-2', [])
+          tablets = [item for item in devices if item.get('isAvailable') and item['name'].startswith('iPad')]
+          tablets.sort(key=lambda item: (item['name'] != 'iPad mini (A17 Pro)', item['state'] != 'Booted', item['name']))
+          if not tablets:
+              raise SystemExit('Kein verfügbarer iPad-Simulator mit iOS 26.2 gefunden.')
+          print(tablets[0]['udid'])
+          PY
+          )
+          echo "SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b 2>&1 | tee "$RUNNER_TEMP/simulator.log"
+      - name: Swift-Pakete zwischenspeichern
+        timeout-minutes: 2
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/DerivedData/SourcePackages
+          key: ${{ runner.os }}-${{ runner.arch }}-xcode-26.2-spm-${{ hashFiles('WattNu.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+      - name: App und Testpakete bauen
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
           xcodebuild -project WattNu.xcodeproj -scheme WattNu \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
-            -resultBundlePath "$RUNNER_TEMP/OfflineTests.xcresult" \
-            "${test_arguments[@]}" -parallel-testing-enabled NO \
-            -retry-tests-on-failure -test-iterations 2 CODE_SIGNING_ALLOWED=NO test \
-            2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
-      - name: Testergebnisse auswerten
-        if: always()
+            -destination-timeout 60 -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -enableCodeCoverage NO CODE_SIGNING_ALLOWED=NO build-for-testing \
+            2>&1 | tee "$RUNNER_TEMP/build.log"
+      - name: Alle Fachlogik-Tests ausführen
+        timeout-minutes: 5
         run: |
-          if [ -d "$RUNNER_TEMP/OfflineTests.xcresult" ]; then
-            python3 - "$RUNNER_TEMP/OfflineTests.xcresult" <<'PY'
-          import json
+          set -o pipefail
+          xcodebuild -project WattNu.xcodeproj -scheme WattNu \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -destination-timeout 60 -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -resultBundlePath "$RUNNER_TEMP/UnitTests.xcresult" \
+            -only-testing:WattNuTests -parallel-testing-enabled NO \
+            -enableCodeCoverage NO CODE_SIGNING_ALLOWED=NO test-without-building \
+            2>&1 | tee "$RUNNER_TEMP/unit-tests.log"
+      - name: Layout und Bedienung prüfen
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          xcodebuild -project WattNu.xcodeproj -scheme WattNu \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -destination-timeout 60 -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -resultBundlePath "$RUNNER_TEMP/LayoutTests.xcresult" \
+            -only-testing:WattNuUITests/MobileLayoutTests -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 120 \
+            -enableCodeCoverage NO CODE_SIGNING_ALLOWED=NO test-without-building \
+            2>&1 | tee "$RUNNER_TEMP/layout-tests.log"
+      - name: Testergebnisse auswerten
+        if: ${{ !cancelled() }}
+        timeout-minutes: 1
+        run: |
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import pathlib
           import subprocess
           import sys
 
-          result_path = sys.argv[1]
-          summary = subprocess.check_output(["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", result_path], text=True)
-          print(summary, flush=True)
-          failures = json.loads(summary).get("testFailures", [])
-          identifiers = {item.get("testIdentifierURL") or item.get("testIdentifierString") for item in failures}
-          for identifier in sorted(value for value in identifiers if value):
-              details = subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "test-details", "--path", result_path, "--test-id", identifier], capture_output=True, text=True)
-              print(details.stdout[-60000:], flush=True)
-              if details.returncode:
-                  print(details.stderr[-4000:], flush=True)
-          if any("crashed" in item.get("failureText", "").lower() for item in failures):
-              console = subprocess.run(["xcrun", "xcresulttool", "get", "log", "--path", result_path, "--type", "console"], capture_output=True, text=True)
-              print(console.stdout[-60000:], flush=True)
-              if console.returncode:
-                  print(console.stderr[-4000:], flush=True)
+          for result in sorted(pathlib.Path(sys.argv[1]).glob('*.xcresult')):
+              print(f'::group::{result.name}', flush=True)
+              try:
+                  summary = subprocess.run(['xcrun', 'xcresulttool', 'get', 'test-results', 'summary', '--path', str(result)], capture_output=True, text=True, timeout=20)
+                  print(summary.stdout, flush=True)
+                  if summary.returncode:
+                      print(summary.stderr[-4000:], flush=True)
+              except subprocess.TimeoutExpired:
+                  print('Die Ergebnisdatei konnte innerhalb des Zeitlimits nicht ausgewertet werden.', flush=True)
+              print('::endgroup::', flush=True)
           PY
-          fi
       - name: Absturzprotokolle auslesen
         if: failure()
+        timeout-minutes: 2
         run: |
-          python3 - "$RUNNER_TEMP" <<'PY'
+          python3 - "$RUNNER_TEMP" "${SIMULATOR_ID:-}" <<'PY'
           import pathlib
           import shutil
           import subprocess
@@ -112,10 +118,14 @@ jobs:
           temporary = pathlib.Path(sys.argv[1])
           destination = temporary / "ios-test-diagnostics"
           destination.mkdir(exist_ok=True)
-          result = temporary / "OfflineTests.xcresult"
-          if result.is_dir():
-              subprocess.run(["xcrun", "xcresulttool", "export", "diagnostics", "--path", str(result), "--output-path", str(destination / "xcresult")], check=False)
-          sources = [pathlib.Path.home() / "Library/Logs/DiagnosticReports", pathlib.Path.home() / "Library/Developer/CoreSimulator/Devices"]
+          for result in temporary.glob('*.xcresult'):
+              try:
+                  subprocess.run(["xcrun", "xcresulttool", "export", "diagnostics", "--path", str(result), "--output-path", str(destination / result.stem)], check=False, timeout=30)
+              except subprocess.TimeoutExpired:
+                  print(f'Diagnoseexport für {result.name} hat das Zeitlimit erreicht.', flush=True)
+          sources = [pathlib.Path.home() / "Library/Logs/DiagnosticReports"]
+          if sys.argv[2]:
+              sources.append(pathlib.Path.home() / "Library/Developer/CoreSimulator/Devices" / sys.argv[2] / "data/Library/Logs")
           for source in sources:
               for pattern in ("WattNu*.ips", "WattNu*.crash"):
                   for report in source.rglob(pattern):
@@ -128,11 +138,14 @@ jobs:
           PY
       - name: Diagnose-Dateien bereitstellen
         if: failure()
+        timeout-minutes: 2
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ios-test-diagnostics-${{ matrix.device }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ios-test-diagnostics-tablet-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            ${{ runner.temp }}/OfflineTests.xcresult
+            ${{ runner.temp }}/*.xcresult
             ${{ runner.temp }}/ios-test-diagnostics
-            ${{ runner.temp }}/xcodebuild.log
+            ${{ runner.temp }}/*.log
+            ${{ runner.temp }}/devices.json
+          if-no-files-found: ignore
           retention-days: 7

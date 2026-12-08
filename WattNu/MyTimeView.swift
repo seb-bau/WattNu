@@ -20,91 +20,84 @@ struct MyTimeView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if isLoading && summary == nil {
-                    ProgressView(
-                        "Zeiten werden geladen …"
-                    )
-                    .frame(
-                        maxWidth: .infinity,
-                        maxHeight: .infinity
-                    )
-                } else {
-                    List {
-                        Section {
-                            HStack(spacing: 12) {
-                                Button {
-                                    moveDate(by: -1)
-                                } label: {
-                                    Image(
-                                        systemName: "chevron.left"
-                                    )
-                                }
-                                .buttonStyle(.borderless)
+            presentedContent
+        }
+    }
 
-                                DatePicker(
-                                    "Tag",
-                                    selection: $selectedDate,
-                                    displayedComponents: .date
-                                )
-                                .labelsHidden()
-                                .frame(
-                                    maxWidth: .infinity
-                                )
-
-                                Button {
-                                    moveDate(by: 1)
-                                } label: {
-                                    Image(
-                                        systemName: "chevron.right"
-                                    )
-                                }
-                                .buttonStyle(.borderless)
-                            }
-
-                            if !Calendar.current.isDateInToday(
-                                selectedDate
-                            ) {
-                                Button("Heute anzeigen") {
-                                    selectedDate =
-                                        Calendar.current
-                                        .startOfDay(
-                                            for: Date()
-                                        )
-                                }
-                            }
-                        }
-
-                        if let summary {
-                            Section("Tagesübersicht") {
-                                summaryView(summary)
-                            }
-
-                            Section("Erfasste Zeiten") {
-                                if summary.items.isEmpty {
-                                    ContentUnavailableView(
-                                        "Keine Zeiten",
-                                        systemImage: "clock",
-                                        description: Text(
-                                            "Für diesen Tag wurden noch keine Zeiten erfasst."
-                                        )
-                                    )
-                                } else {
-                                    ForEach(
-                                        summary.items
-                                    ) { entry in
-                                        entryRow(entry)
-                                    }
-                                }
-                            }
+    private var presentedContent: some View {
+        editableContent
+            .confirmationDialog(
+                "Freie Zeitbuchung löschen?",
+                isPresented: Binding(
+                    get: { freeEntryToDelete != nil },
+                    set: { if !$0 { freeEntryToDelete = nil } }
+                ), titleVisibility: .visible, presenting: freeEntryToDelete
+            ) { entry in
+                Button("Löschen", role: .destructive) {
+                    freeEntryToDelete = nil
+                    Task { await deleteFreeTime(entry) }
+                }
+                Button("Abbrechen", role: .cancel) { freeEntryToDelete = nil }
+            } message: { entry in
+                Text("\(entry.taskTemplate?.displayTitle ?? "Freie Zeit") am \(Formatters.dateText(entry.serviceDate)) · \(WorkTimeText.duration(entry.minutes)) wird endgültig gelöscht.")
+            }
+            .alert(
+                "Fehler",
+                isPresented: Binding(
+                    get: {
+                        errorMessage != nil
+                    },
+                    set: { newValue in
+                        if !newValue {
+                            errorMessage = nil
                         }
                     }
-                    .refreshable {
-                        await session.loadMobileConfig()
-                        await loadSummary(refresh: true)
+                )
+            ) {
+                Button("OK", role: .cancel) {
+                    errorMessage = nil
+                }
+            } message: {
+                Text(errorMessage ?? "")
+            }
+    }
+
+    private var editableContent: some View {
+        configuredContent
+            .sheet(isPresented: $isMonthPresented) {
+                NavigationStack {
+                    MyTimeMonthView { date in
+                        showDay(date)
                     }
                 }
+                .environmentObject(session)
             }
+            .sheet(
+                isPresented: $isEditorPresented
+            ) {
+                NavigationStack {
+                    FreeTimeEntryFormView(
+                        initialDate: selectedDate
+                    ) { savedDate in
+                        isEditorPresented = false
+                        showDay(savedDate)
+                    }
+                }
+                .environmentObject(session)
+            }
+            .sheet(item: $editingFreeEntry) { entry in
+                NavigationStack {
+                    FreeTimeEntryFormView(initialDate: selectedDate, editingEntry: entry) { savedDate in
+                        editingFreeEntry = nil
+                        showDay(savedDate)
+                    }
+                }
+                .environmentObject(session)
+            }
+    }
+
+    private var configuredContent: some View {
+        timeContent
             .navigationTitle("Zeiten")
             .toolbar {
                 ToolbarItemGroup(
@@ -144,69 +137,105 @@ struct MyTimeView: View {
                     Task { await loadSummary(refresh: true) }
                 }
             }
-            .sheet(isPresented: $isMonthPresented) {
-                NavigationStack {
-                    MyTimeMonthView { date in
-                        showDay(date)
-                    }
-                }
-                .environmentObject(session)
-            }
-            .sheet(
-                isPresented: $isEditorPresented
-            ) {
-                NavigationStack {
-                    FreeTimeEntryFormView(
-                        initialDate: selectedDate
-                    ) { savedDate in
-                        isEditorPresented = false
-                        showDay(savedDate)
-                    }
-                }
-                .environmentObject(session)
-            }
-            .sheet(item: $editingFreeEntry) { entry in
-                NavigationStack {
-                    FreeTimeEntryFormView(initialDate: selectedDate, editingEntry: entry) { savedDate in
-                        editingFreeEntry = nil
-                        showDay(savedDate)
-                    }
-                }
-                .environmentObject(session)
-            }
-            .confirmationDialog(
-                "Freie Zeitbuchung löschen?",
-                isPresented: Binding(
-                    get: { freeEntryToDelete != nil },
-                    set: { if !$0 { freeEntryToDelete = nil } }
-                ), titleVisibility: .visible, presenting: freeEntryToDelete
-            ) { entry in
-                Button("Löschen", role: .destructive) {
-                    freeEntryToDelete = nil
-                    Task { await deleteFreeTime(entry) }
-                }
-                Button("Abbrechen", role: .cancel) { freeEntryToDelete = nil }
-            } message: { entry in
-                Text("\(entry.taskTemplate?.displayTitle ?? "Freie Zeit") am \(Formatters.dateText(entry.serviceDate)) · \(WorkTimeText.duration(entry.minutes)) wird endgültig gelöscht.")
-            }
-            .alert(
-                "Fehler",
-                isPresented: Binding(
-                    get: {
-                        errorMessage != nil
-                    },
-                    set: { newValue in
-                        if !newValue {
-                            errorMessage = nil
-                        }
-                    }
+    }
+
+    private var timeContent: some View {
+        Group {
+            if isLoading && summary == nil {
+                ProgressView(
+                    "Zeiten werden geladen …"
                 )
-            ) {
-                Button("OK", role: .cancel) {
-                    errorMessage = nil
+                .frame(
+                    maxWidth: .infinity,
+                    maxHeight: .infinity
+                )
+            } else {
+                timeList
+            }
+        }
+    }
+
+    private var timeList: some View {
+        List {
+            dateSection
+
+            if let summary {
+                timeSections(summary)
+            }
+        }
+        .refreshable {
+            await session.loadMobileConfig()
+            await loadSummary(refresh: true)
+        }
+    }
+
+    private var dateSection: some View {
+        Section {
+            HStack(spacing: 12) {
+                Button {
+                    moveDate(by: -1)
+                } label: {
+                    Image(
+                        systemName: "chevron.left"
+                    )
                 }
-            } message: {
-                Text(errorMessage ?? "")
+                .buttonStyle(.borderless)
+
+                DatePicker(
+                    "Tag",
+                    selection: $selectedDate,
+                    displayedComponents: .date
+                )
+                .labelsHidden()
+                .frame(
+                    maxWidth: .infinity
+                )
+
+                Button {
+                    moveDate(by: 1)
+                } label: {
+                    Image(
+                        systemName: "chevron.right"
+                    )
+                }
+                .buttonStyle(.borderless)
+            }
+
+            if !Calendar.current.isDateInToday(
+                selectedDate
+            ) {
+                Button("Heute anzeigen") {
+                    selectedDate =
+                        Calendar.current
+                        .startOfDay(
+                            for: Date()
+                        )
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func timeSections(_ summary: MyTimeDay) -> some View {
+        Section("Tagesübersicht") {
+            summaryView(summary)
+        }
+
+        Section("Erfasste Zeiten") {
+            if summary.items.isEmpty {
+                ContentUnavailableView(
+                    "Keine Zeiten",
+                    systemImage: "clock",
+                    description: Text(
+                        "Für diesen Tag wurden noch keine Zeiten erfasst."
+                    )
+                )
+            } else {
+                ForEach(
+                    summary.items
+                ) { entry in
+                    entryRow(entry)
+                }
             }
         }
     }

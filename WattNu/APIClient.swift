@@ -1241,14 +1241,16 @@ final class APIClient {
 
     func completeSafetyInspectionRemote(
         jobId: Int,
-        overallNote: String?
+        overallNote: String?,
+        durationMinutes: Int? = nil
     ) async throws -> SafetyInspectionJob {
         try requireToken()
 
         let current = try await fetchSafetyInspectionRemote(id: jobId)
         let body = SafetyInspectionCompletionRequest(
             overallNote: overallNote,
-            scopeVersion: current.playground?.scopeVersion
+            scopeVersion: current.playground?.scopeVersion,
+            durationMinutes: durationMinutes
         )
 
         let response: ItemResponse<SafetyInspectionJob> =
@@ -1647,17 +1649,19 @@ extension APIClient {
     }
 
     func completeSafetyInspection(
-        jobId: Int, overallNote: String?
+        jobId: Int, overallNote: String?, durationMinutes: Int? = nil
     ) async throws -> SafetyInspectionJob {
         if let safetyInspectionStore {
             return try safetyInspectionStore.complete(
                 jobId: jobId,
-                note: overallNote
+                note: overallNote,
+                durationMinutes: durationMinutes
             )
         }
         return try await completeSafetyInspectionRemote(
             jobId: jobId,
-            overallNote: overallNote
+            overallNote: overallNote,
+            durationMinutes: durationMinutes
         )
     }
 
