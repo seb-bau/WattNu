@@ -43,6 +43,13 @@ struct SafetyInspectionListView: View {
     }
     
     private var selectedTemplateId: Int? { preferences.values.inspectionTemplateId }
+    private var selectedCategoryId: Int? { preferences.values.inspectionCategoryId }
+
+    private var availableCategories: [SafetyInspectionCategory] {
+        Dictionary(grouping: jobs.compactMap(\.template.category), by: \.id)
+            .compactMap { $0.value.first }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
 
     private var availableTemplates: [SafetyInspectionTemplateSummary] {
         Dictionary(grouping: jobs, by: \.template.id)
@@ -159,6 +166,7 @@ struct SafetyInspectionListView: View {
             }
 
             return matchesOwner
+                && (selectedCategoryId == nil || job.template.category?.id == selectedCategoryId)
                 && (selectedTemplateId == nil || job.template.id == selectedTemplateId)
                 && statusFilter.matches(job)
                 && visitFilter.matches(job, today: today)
@@ -168,6 +176,10 @@ struct SafetyInspectionListView: View {
 
         private var filterSummary: String {
             var parts = [ownerFilterLabel, statusFilter.label]
+
+            if let selectedCategoryId {
+                parts.append(availableCategories.first { $0.id == selectedCategoryId }?.name ?? "Kategorie \(selectedCategoryId)")
+            }
 
             if let selectedTemplateId {
                 let name = availableTemplates.first {
@@ -234,6 +246,17 @@ struct SafetyInspectionListView: View {
                             }
                         }
 
+                        Picker("Kategorie", selection: $preferences.values.inspectionCategoryId) {
+                            Text("Alle Kategorien").tag(Int?.none)
+                            ForEach(availableCategories) { category in
+                                Text(category.name).tag(Optional(category.id))
+                            }
+                            if let selectedCategoryId,
+                               !availableCategories.contains(where: { $0.id == selectedCategoryId }) {
+                                Text("Kategorie \(selectedCategoryId)").tag(Optional(selectedCategoryId))
+                            }
+                        }
+
                         Picker(
                             "Prüfdetailplan",
                             selection: $preferences.values.inspectionTemplateId
@@ -270,6 +293,7 @@ struct SafetyInspectionListView: View {
                             navigation.safetyInspectionOwnerFilter = .mine
                             navigation.safetyInspectionStatusFilter = .active
                             preferences.values.inspectionTemplateId = nil
+                            preferences.values.inspectionCategoryId = nil
                             preferences.values.inspectionVisit = InspectionVisitFilter.all.rawValue
                         }
                     }

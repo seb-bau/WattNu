@@ -12,6 +12,7 @@ struct SafetyInspectionDetailView: View {
 
     @State private var job: SafetyInspectionJob?
     @State private var overallNote = ""
+    @State private var durationText = ""
     @State private var storedOverallNote = ""
     @State private var isLoading = false
     @State private var isCompleting = false
@@ -38,6 +39,16 @@ struct SafetyInspectionDetailView: View {
                     Section {
                         Text(job.template.name)
                             .font(.headline)
+
+                        if let category = job.template.category {
+                            Text(category.name)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        if let durationMinutes = job.durationMinutes {
+                            LabeledContent("Tatsächliche Prüfzeit", value: "\(durationMinutes) Min.")
+                        }
 
                         Text(job.objectTitle)
                             .font(.subheadline)
@@ -158,6 +169,15 @@ struct SafetyInspectionDetailView: View {
 
                     if job.canEdit {
                         Section("Abschluss") {
+                            if job.template.requiresDuration == true {
+                                TextField("Benötigte Zeit in Minuten", text: $durationText)
+                                    .keyboardType(.numberPad)
+                                    .disabled(isCompleting)
+                                    .accessibilityIdentifier("inspection.durationMinutes")
+                                Text("Bitte die gesamte benötigte Prüfzeit zwischen 1 und 1440 Minuten eingeben. Sie wird Ihrer Zeiterfassung gutgeschrieben.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                             TextField(
                                 "Gesamthinweis",
                                 text: $overallNote,
@@ -368,13 +388,23 @@ struct SafetyInspectionDetailView: View {
                 return
             }
 
+            let durationMinutes = current.template.requiresDuration == true
+                ? Int(durationText.trimmingCharacters(in: .whitespacesAndNewlines)) : nil
+            if current.template.requiresDuration == true {
+                guard let durationMinutes, (1...1440).contains(durationMinutes) else {
+                    errorMessage = "Bitte die tatsächliche Prüfzeit in ganzen Minuten zwischen 1 und 1440 eingeben."
+                    return
+                }
+            }
+
             isCompleting = true
             defer { isCompleting = false }
 
             let completed = try await session.apiClient
                 .completeSafetyInspection(
                     jobId: jobId,
-                    overallNote: normalizedOverallNote
+                    overallNote: normalizedOverallNote,
+                    durationMinutes: durationMinutes
                 )
 
             acceptJob(completed)

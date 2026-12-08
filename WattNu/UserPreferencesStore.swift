@@ -33,6 +33,7 @@ struct SavedUserPreferences: Codable, Equatable {
     var inspectionSearch = ""
     var inspectionVisit = "all"
     var inspectionTemplateId: Int?
+    var inspectionCategoryId: Int?
     var lastCraftActivityId: Int?
     var lastFreeTimeTaskId: Int?
     var showNotPresentInspectionAction: Bool?

@@ -2039,6 +2039,7 @@ struct SafetyInspectionJob: Codable, Identifiable, Hashable {
     var results: [SafetyInspectionResult]?
     var visit: SafetyInspectionVisit? = nil
     var playground: PlaygroundInspectionSummary? = nil
+    var durationMinutes: Int? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -2070,6 +2071,7 @@ struct SafetyInspectionJob: Codable, Identifiable, Hashable {
         case results
         case visit
         case playground
+        case durationMinutes = "duration_minutes"
     }
 
     var statusLabel: String {
@@ -2128,6 +2130,18 @@ struct SafetyInspectionTemplateSummary: Codable, Hashable {
     let id: Int
     let name: String
     let version: Int
+    var category: SafetyInspectionCategory? = nil
+    var requiresDuration: Bool? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, version, category
+        case requiresDuration = "requires_duration"
+    }
+}
+
+struct SafetyInspectionCategory: Codable, Hashable, Identifiable {
+    let id: Int
+    let name: String
 }
 
 struct SafetyInspectionDepartmentSummary: Codable, Hashable {
@@ -2382,10 +2396,12 @@ struct SafetyInspectionResultUpdateRequest: Encodable {
 struct SafetyInspectionCompletionRequest: Encodable {
     let overallNote: String?
     var scopeVersion: Int? = nil
+    var durationMinutes: Int? = nil
 
     enum CodingKeys: String, CodingKey {
         case overallNote = "overall_note"
         case scopeVersion = "scope_version"
+        case durationMinutes = "duration_minutes"
     }
 }
 

@@ -55,15 +55,38 @@ struct PlaygroundInspectionTests {
     }
 
     @Test func offlineCompletionCarriesTheInspectedScopeVersion() throws {
-        let request = InspectionOperationRequest(kind: "complete", jobId: 7, scopeVersion: 3)
+        let request = InspectionOperationRequest(kind: "complete", jobId: 7, scopeVersion: 3, durationMinutes: 73)
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
         #expect(encoded?["scope_version"] as? Int == 3)
+        #expect(encoded?["duration_minutes"] as? Int == 73)
         let restored = try JSONDecoder().decode(InspectionOperationRequest.self, from: JSONEncoder().encode(request))
         #expect(restored.scopeVersion == 3)
+        #expect(restored.durationMinutes == 73)
         let legacy = try JSONDecoder().decode(InspectionOperationRequest.self, from: Data("""
         {"operation_id":"test","kind":"complete","job_id":7,"occurred_at":"2026-12-04T10:00:00Z"}
         """.utf8))
         #expect(legacy.scopeVersion == nil)
+        #expect(legacy.durationMinutes == nil)
+    }
+
+    @Test func inspectionCategoriesAndDurationPolicySurviveOfflineCodingAndLegacyCaches() throws {
+        let data = Data("""
+        {"id":7,"name":"Spielplatzkontrolle","version":2,
+         "requires_duration":true,"category":{"id":4,"name":"Spielplatz"}}
+        """.utf8)
+        let template = try JSONDecoder().decode(SafetyInspectionTemplateSummary.self, from: data)
+        let restored = try JSONDecoder().decode(SafetyInspectionTemplateSummary.self, from: JSONEncoder().encode(template))
+        #expect(restored == template)
+        #expect(restored.requiresDuration == true)
+        #expect(restored.category?.name == "Spielplatz")
+        let legacy = try JSONDecoder().decode(SafetyInspectionTemplateSummary.self, from: Data("""
+        {"id":7,"name":"Bestandsplan","version":1}
+        """.utf8))
+        #expect(legacy.requiresDuration == nil)
+        #expect(legacy.category == nil)
+        let request = SafetyInspectionCompletionRequest(overallNote: nil, durationMinutes: 73)
+        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
+        #expect(encoded?["duration_minutes"] as? Int == 73)
     }
 
     @Test func urgentDefectsAreAnExplicitChoice() {

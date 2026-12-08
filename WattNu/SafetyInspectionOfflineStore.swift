@@ -43,6 +43,7 @@ struct InspectionOperationRequest: Codable {
     var followUpOn: String?
     var visitGroupId: String?
     var scopeVersion: Int? = nil
+    var durationMinutes: Int? = nil
 
     enum CodingKeys: String, CodingKey {
         case operationId = "operation_id"
@@ -64,6 +65,7 @@ struct InspectionOperationRequest: Codable {
         case followUpOn = "follow_up_on"
         case visitGroupId = "visit_group_id"
         case scopeVersion = "scope_version"
+        case durationMinutes = "duration_minutes"
     }
 }
 
@@ -1734,9 +1736,18 @@ final class SafetyInspectionOfflineStore: ObservableObject {
 
     func complete(
         jobId: Int,
-        note: String?
+        note: String?,
+        durationMinutes: Int? = nil
     ) throws -> SafetyInspectionJob {
         let job = try editableJob(jobId)
+
+        if job.template.requiresDuration == true {
+            guard let durationMinutes, (1...1440).contains(durationMinutes) else {
+                throw InspectionOfflineError.message("Bitte die tatsächliche Prüfzeit in ganzen Minuten zwischen 1 und 1440 eingeben.")
+            }
+        } else if durationMinutes != nil {
+            throw InspectionOfflineError.message("Dieser Prüfdetailplan verwendet keine tatsächliche Prüfzeit. Bitte die Prüfung neu laden.")
+        }
 
         guard let results = job.results, !results.isEmpty else {
             throw InspectionOfflineError.message(
@@ -1756,7 +1767,8 @@ final class SafetyInspectionOfflineStore: ObservableObject {
                     kind: "complete",
                     jobId: jobId,
                     overallNote: note,
-                    scopeVersion: job.playground?.scopeVersion
+                    scopeVersion: job.playground?.scopeVersion,
+                    durationMinutes: durationMinutes
                 )
             )
         )
@@ -1823,6 +1835,7 @@ final class SafetyInspectionOfflineStore: ObservableObject {
             job.canEdit = false
             job.isTerminal = true
             job.overallNote = request.overallNote
+            job.durationMinutes = request.durationMinutes
             return
         }
         guard var results = job.results,
