@@ -754,15 +754,11 @@ final class APIClient {
 
     func lookupInventory(code: String) async throws -> InventoryItem {
         try requireToken()
-        do {
-            let response: ItemResponse<InventoryItem?> = try await request(path: "/api/inventory/lookup", queryItems: [
-                URLQueryItem(name: "code", value: code)
-            ])
-            guard let item = response.item else { throw APIError.inventoryItemNotFound }
-            return item
-        } catch APIError.serverStatus(404, _) {
-            throw APIError.inventoryItemNotFound
-        }
+        let response: ItemResponse<InventoryItem?> = try await request(path: "/api/inventory/lookup", queryItems: [
+            URLQueryItem(name: "code", value: code)
+        ])
+        guard let item = response.item else { throw APIError.inventoryItemNotFound }
+        return item
     }
     
     func searchInventory(
@@ -1432,6 +1428,10 @@ final class APIClient {
 
         if httpResponse.statusCode == 401 {
             throw APIError.unauthorized
+        }
+
+        if httpResponse.statusCode == 404, path == "/api/inventory/lookup" {
+            throw APIError.inventoryItemNotFound
         }
 
         guard 200..<300 ~= httpResponse.statusCode else {

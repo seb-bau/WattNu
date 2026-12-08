@@ -194,6 +194,28 @@ struct CommissionPreparationTests {
         #expect(fixture.store.preparationIssues.isEmpty)
     }
 
+    @Test func aMissingBatchEndpointIsNotAnInventoryLookupMiss() async throws {
+        let path = "/api/inventory/lookup"
+        let key = path + "?code=missing"
+        let batch = "/api/mobile/offline-data"
+        let fixture = try fixture(dates: [], preparation: [key])
+        defer { fixture.close() }
+        fixture.scenario.setReplies([.response(404, Data("{}".utf8))], for: batch)
+        do {
+            _ = try await apiClient(fixture).lookupInventory(code: "missing")
+            Issue.record("Ein fehlender Sammel-Endpunkt muss als Serverfehler erhalten bleiben.")
+        } catch APIError.serverStatus(let status, _) {
+            #expect(status == 404)
+        }
+        fixture.store.setActive(true)
+        try await waitUntil { fixture.store.snapshot.preparationErrors[key] != nil }
+        #expect(fixture.store.snapshot.preparation.contains(key))
+        #expect(fixture.store.snapshot.preparationRequests?[key]?.method == "POST")
+        #expect(fixture.store.snapshot.preparationRequests?[key]?.path == batch)
+        #expect(fixture.store.snapshot.preparationRequests?[key]?.httpStatus == 404)
+        #expect(fixture.store.snapshot.resources[key] == nil)
+    }
+
     @Test(arguments: [false, true])
     func storedInventoryLookupMissesAreRemovedAcrossRestartsWithoutChangingWrites(legacy: Bool) async throws {
         let path = "/api/inventory/lookup"
