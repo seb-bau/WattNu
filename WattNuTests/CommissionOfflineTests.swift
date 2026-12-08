@@ -448,6 +448,56 @@ struct CommissionOfflineTests {
         try await waitUntil { store.snapshot.operations.isEmpty }
     }
 
+    @Test func closedRejectionSurvivesRetryAndRestartUntilTheServerAcknowledgesIt() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try fixture(directory, status: "waiting_for_acceptance", profile: "closed-rejection")
+        defer { store.stop() }
+        let reason = "Nicht zuständig."
+        _ = try await store.execute(path: "/api/commissions/10/reject", method: "POST", body: CommissionOfflineJSON.data(["reason": reason]), contentType: "application/json", accept: "application/json")
+        let operationID = try #require(store.snapshot.operations.first?.id)
+        store.setActive(true)
+        try await waitUntil { store.snapshot.operations.first?.blocked == true && store.canResolve(groupID: 10) }
+        let blocked = try #require(store.snapshot.operations.first)
+        #expect(blocked.canRetryClosedRejection)
+        #expect(try CommissionOfflineJSON.object(blocked.body)["reason"] as? String == reason)
+        var booking = blocked
+        booking.path = "/api/commissions/10/time"
+        #expect(!booking.canRetryClosedRejection)
+        var reused = blocked
+        reused.errorDetails = try CommissionOfflineJSON.data(["code": "operation_reused"])
+        #expect(!reused.canRetryClosedRejection)
+        store.setActive(false)
+        try store.retrySynchronization()
+        let retried = try #require(store.snapshot.operations.first)
+        #expect(!retried.blocked)
+        #expect(retried.id == operationID)
+        #expect(SynchronizationItem(operation: retried).requests.first?.httpStatus == 409)
+        store.setActive(true)
+        try await waitUntil { store.snapshot.operations.first?.blocked == true && store.canResolve(groupID: 10) }
+        #expect(store.snapshot.operations.count == 1)
+        await store.stop().value
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [OfflineTestURLProtocol.self]
+        let reopened = CommissionOfflineStore(storageDirectory: directory, session: URLSession(configuration: configuration))
+        reopened.setActive(false)
+        defer { reopened.stop() }
+        try reopened.bind(user: user, baseURL: baseURL, token: "superseded-rejection")
+        let restored = try #require(reopened.snapshot.operations.first)
+        #expect(!restored.blocked)
+        #expect(restored.id == operationID)
+        #expect(try CommissionOfflineJSON.object(restored.body)["reason"] as? String == reason)
+        #expect(SynchronizationItem(operation: restored).requests.first?.httpStatus == 409)
+        reopened.setActive(true)
+        try await waitUntil { reopened.snapshot.operations.isEmpty }
+        reopened.setActive(false)
+        let data = try await reopened.execute(path: "/api/commissions/10", method: "GET", body: nil, contentType: nil, accept: "application/json")
+        let commission = try JSONDecoder().decode(ItemResponse<Commission>.self, from: data).item
+        #expect(commission.localStatus == "canceled")
+        #expect(!commission.canEditValue)
+    }
+
     @Test func overlayDoesNotDecodeUnrelatedResources() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -642,6 +692,18 @@ private final class OfflineTestURLProtocol: URLProtocol, @unchecked Sendable {
                 if profile == "Bearer legacy-receipt" {
                     status = 409
                     data = Data("{\"code\":\"operation_reused\",\"message\":\"Vorgang wurde schon bestätigt.\"}".utf8)
+                } else if profile == "Bearer closed-rejection", path.hasSuffix("/reject") {
+                    status = 409
+                    data = Data("{\"code\":\"commission_closed\",\"message\":\"Der Auftrag wurde storniert.\"}".utf8)
+                } else if profile == "Bearer superseded-rejection", path.hasSuffix("/reject") {
+                    let fields = operation["body"] as? [String: Any]
+                    if fields?["reason"] as? String == "Nicht zuständig." {
+                        let item: [String: Any] = ["id": 10, "local_status": "canceled", "positions": [], "can_edit": false, "is_actionable": false, "is_own": true, "title": "Auftrag"]
+                        data = (try? JSONSerialization.data(withJSONObject: ["id": id, "payload": ["item": item], "superseded": true])) ?? data
+                    } else {
+                        status = 400
+                        data = Data("{\"message\":\"Ablehnungsgrund fehlt.\"}".utf8)
+                    }
                 } else if profile == "Bearer blocked-status", path.hasSuffix("/10/start") {
                     status = 409
                     data = Data("{\"code\":\"conflict\",\"message\":\"Der Serverstand wurde geändert.\"}".utf8)

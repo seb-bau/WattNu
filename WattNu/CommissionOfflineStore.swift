@@ -83,10 +83,12 @@ final class CommissionOfflineStore: ObservableObject {
             for id in unavailableIDs { try invalidateCommission(id) }
             for index in snapshot.operations.indices {
                 let operation = snapshot.operations[index]
-                if operation.path.hasSuffix("/infos/read"), operation.errorCode != "operation_reused" {
+                if operation.canRetryClosedRejection || (operation.path.hasSuffix("/infos/read") && operation.errorCode != "operation_reused") {
                     snapshot.operations[index].blocked = false
-                    snapshot.operations[index].error = nil
-                    snapshot.operations[index].errorDetails = nil
+                    if !operation.canRetryClosedRejection {
+                        snapshot.operations[index].error = nil
+                        snapshot.operations[index].errorDetails = nil
+                    }
                     snapshot.operations[index].retryAfter = nil
                 }
             }
@@ -1461,9 +1463,9 @@ extension CommissionOfflineStore {
         snapshot.suspendedPreparationKeys = []
         for index in snapshot.operations.indices {
             let operation = snapshot.operations[index]
-            guard !operation.blocked || (operation.changesStatus && operation.errorCode == "conflict") else { continue }
+            guard !operation.blocked || operation.canRetryClosedRejection || (operation.changesStatus && operation.errorCode == "conflict") else { continue }
             snapshot.operations[index].blocked = false
-            snapshot.operations[index].error = nil
+            if !operation.canRetryClosedRejection { snapshot.operations[index].error = nil }
             snapshot.operations[index].retryAfter = nil
         }
         try persist()
