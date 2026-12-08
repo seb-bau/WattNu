@@ -90,6 +90,10 @@ struct CommissionOfflineOperation: Codable, Identifiable {
         errorDetails.flatMap { try? CommissionOfflineJSON.object($0)["code"] as? String }
     }
 
+    var canRetryClosedRejection: Bool {
+        method == "POST" && path.hasSuffix("/reject") && errorCode == "commission_closed"
+    }
+
     var title: String {
         if path == "/api/commissions/simple" { return "Auftrag anlegen" }
         if path.contains("/time") { return "Zeitbuchung" }
