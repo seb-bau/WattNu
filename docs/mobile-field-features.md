@@ -1,5 +1,7 @@
 # Außendienst: Kartenpunkte, Prüfaktionen und Priorität
 
+Die gemeinsame Karte zeigt den eigenen Standort und bündelt Aufträge und Prüfungen nativ. Bedienung, Filter, Entfernungssortierung und Prüfungen sind in [Karte mit Standort und nativen Gruppen](clustered-map.md) beschrieben.
+
 Zuerst das zugehörige Backend-Update in `seb-bau/datlaeuft` einschließlich Datenbankmigration `df59a7b1c324` bereitstellen. Anschließend die App aktualisieren.
 
 Administratoren verwalten unter Verwaltung → System → Kartenpunkte eigene Standorte, Koordinaten, Beschreibungen und Logos. Aktive Punkte erscheinen in jeder Ansicht der Übersichtskarte, unabhängig von Auftrags- und Prüfungsfiltern. Antippen öffnet die Beschreibung und die Routenführung. `GET /api/map-points` und die geschützten PNG-Logos werden über den bestehenden, benutzergebundenen Offline-Speicher geladen. Bereits geladene Punkte und Logos bleiben ohne Verbindung nutzbar. Neue und geänderte Punkte benötigen zunächst eine Synchronisierung.
@@ -11,4 +13,5 @@ Das Badge „Hohe Priorität“ öffnet bei bearbeitbaren Aufträgen eine bestä
 Die Listen und Auftragsdetails bündeln ihre oberen Aktionen in einer scrollbaren Auswahlliste. Auch Besuchsaktionen und Auftragsfilter verwenden scrollbare Listen mit vollständig lesbaren Einträgen. Das vermeidet abgeschnittene Popups auf kleinen Geräten im Querformat und bei großer Schrift. Die Filter zeigen im Header kurze Sortierungsnamen. Sichtbare Aktionen für freie Zeiten berücksichtigen die bestehenden Berechtigungen und Fristen.
 
 Die iOS-Prüfung umfasst Unit-Tests für Einstellungen, Kartenkoordinaten und Offline-Prioritäten. UI-Tests prüfen die gemeinsam verwendeten Aktionsmenüs, Filter und Zeitbuchungs-Schaltflächen auf kompaktem iPhone, iPhone und iPad in Hoch- und Querformat, zusätzlich mit großer Schrift. Die Testansicht wird nur in Debug-Builds durch das Testargument `--layout-tests` aktiviert und verwendet keine Backend-Anmeldung.
+
 

@@ -37,6 +37,26 @@ struct InspectionBuildingGroup: Identifiable {
     let id: InspectionBuildingId
     let jobs: [SafetyInspectionJob]
 
+    static func sortedByDistance(_ jobs: [SafetyInspectionJob], distance: (CLLocationCoordinate2D) -> Double?) -> [InspectionBuildingGroup] {
+        Dictionary(grouping: jobs, by: \.inspectionBuildingId).map { entry in
+            let building = InspectionBuildingGroup(id: entry.key, jobs: entry.value.sorted { $0.id < $1.id })
+            let meters = building.coordinate.flatMap(distance)
+            return (
+                building: building,
+                distance: meters.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? .infinity,
+                title: building.title
+            )
+        }.sorted { left, right in
+            if left.distance != right.distance { return left.distance < right.distance }
+            let comparison = left.title.localizedStandardCompare(right.title)
+            if comparison != .orderedSame { return comparison == .orderedAscending }
+            if left.building.id.level != right.building.id.level {
+                return left.building.id.level < right.building.id.level
+            }
+            return left.building.id.objectId < right.building.id.objectId
+        }.map { $0.building }
+    }
+
     private var representative: SafetyInspectionJob {
         jobs.first { $0.object.level == "building" } ?? jobs[0]
     }
@@ -531,5 +551,3 @@ struct InspectionBuildingView: View {
     }
 
 }
-
-

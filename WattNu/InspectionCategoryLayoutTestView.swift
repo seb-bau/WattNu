@@ -13,7 +13,7 @@ enum InspectionCategoryLayoutFixtures {
                 "is_terminal": false, "can_edit": true, "group": ["id": id, "name": name],
                 "template": ["id": id, "name": "Prüfplan \(name)", "version": 1, "category": ["id": id, "name": name]],
                 "assigned_user": ["id": 1, "email": "test@example.invalid", "display_name": "Prüfer", "is_admin": false, "is_foreman": false],
-                "object": ["level": "building", "erp_id": id, "building_erp_id": id, "economic_unit_erp_id": 7, "has_coordinates": false, "address": address],
+                "object": ["level": "building", "erp_id": id, "building_erp_id": id, "economic_unit_erp_id": 7, "has_coordinates": true, "address": address, "latitude": 51.61 + Double(id) * 0.001, "longitude": 7.52],
                 "progress": ["result_count": 1, "checked_count": 0, "defect_count": 0, "photo_count": 0],
             ]
             return try JSONDecoder().decode(SafetyInspectionJob.self, from: JSONSerialization.data(withJSONObject: payload))

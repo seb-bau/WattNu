@@ -6,29 +6,48 @@ struct CommissionMapView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var navigation: AppNavigationStore
     @EnvironmentObject private var inspections: SafetyInspectionOfflineStore
+    @EnvironmentObject private var locationStore: LocationStore
+    @Environment(\.scenePhase) private var scenePhase
 
     let commissions: [Commission]?
+    private let providedSafetyInspections: [SafetyInspectionJob]?
+    private let inspectionSelectionLabel: String?
+    private let loadsRemoteData: Bool
 
-    @State private var safetyInspections: [SafetyInspectionJob] = []
+    @State private var loadedSafetyInspections: [SafetyInspectionJob] = []
     @State private var fallbackCommissions: [Commission] = []
     @State private var displayMode: MapDisplayMode
-    @State private var cameraPosition: MapCameraPosition = .automatic
+    @State private var cameraRequest = OrderMapCameraRequest(action: .overview, isAutomatic: true)
+    @State private var content = OrderMapContent()
     @State private var errorMessage: String?
-    @State private var mapPoints: [MapPoint] = []
-    @State private var selectedMapPoint: MapPoint?
+    @State private var mapPoints: [MapPoint]
+    @State private var selection: OrderMapSelection?
     @State private var mapPointsError: String?
+    @State private var isLocationAlertPresented = false
 
     init(
         commissions: [Commission]? = nil,
-        initialDisplayMode: MapDisplayMode = .both
+        safetyInspections: [SafetyInspectionJob]? = nil,
+        inspectionSelectionLabel: String? = nil,
+        initialDisplayMode: MapDisplayMode = .both,
+        initialMapPoints: [MapPoint] = [],
+        loadsRemoteData: Bool = true
     ) {
         self.commissions = commissions
+        providedSafetyInspections = safetyInspections
+        self.inspectionSelectionLabel = inspectionSelectionLabel
+        self.loadsRemoteData = loadsRemoteData
         _displayMode = State(initialValue: initialDisplayMode)
+        _mapPoints = State(initialValue: initialMapPoints)
     }
 
     private struct InspectionFilter: Equatable {
         let owner: CommissionOwnerFilter
         let status: SafetyInspectionListFilter
+    }
+
+    private var safetyInspections: [SafetyInspectionJob] {
+        providedSafetyInspections ?? loadedSafetyInspections
     }
 
     private var inspectionFilter: InspectionFilter {
@@ -39,8 +58,8 @@ struct CommissionMapView: View {
     }
 
     private var inspectionFilterLabel: String {
+        if let inspectionSelectionLabel { return inspectionSelectionLabel }
         let ownerLabel: String
-
         switch inspectionFilter.owner {
         case .mine:
             ownerLabel = "Meine"
@@ -51,148 +70,80 @@ struct CommissionMapView: View {
                 $0.assignedUser?.id == userId
             }?.assignedUser?.displayName ?? "Ausgewählter Kollege"
         }
-
         var parts = [ownerLabel, inspectionFilter.status.label]
-        let query = navigation.safetyInspectionSearchText
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        if !query.isEmpty {
-            parts.append("Suche: \(query)")
-        }
-
+        let query = navigation.safetyInspectionSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !query.isEmpty { parts.append("Suche: \(query)") }
         return parts.joined(separator: " · ")
     }
 
-    private var mappableCommissions: [Commission] {
-        guard displayMode != .safetyInspections else {
-            return []
-        }
-
-        let selectedCommissions = commissions
-            ?? navigation.mapCommissions
-            ?? fallbackCommissions
-
-        return selectedCommissions.filter { commission in
-            guard let coordinate = commission.coordinate else {
-                return false
-            }
-
-            return CLLocationCoordinate2DIsValid(coordinate)
-        }
+    private var mapInput: OrderMapInput {
+        OrderMapInput(
+            commissions: commissions ?? navigation.mapCommissions ?? fallbackCommissions,
+            safetyInspections: safetyInspections,
+            points: mapPoints,
+            mode: displayMode,
+            owner: inspectionFilter.owner,
+            status: inspectionFilter.status,
+            searchText: navigation.safetyInspectionSearchText,
+            currentUserId: session.user?.id
+        )
     }
 
-    private var mappableSafetyInspections: [SafetyInspectionJob] {
-        guard displayMode != .commissions else {
-            return []
-        }
-
-        return safetyInspections.filter { job in
-            guard let coordinate = job.coordinate,
-                  CLLocationCoordinate2DIsValid(coordinate) else {
-                return false
-            }
-
-            let matchesOwner: Bool
-
-            switch inspectionFilter.owner {
-            case .mine:
-                matchesOwner = job.assignedUser?.id == session.user?.id
-            case .user(let userId):
-                matchesOwner = job.assignedUser?.id == userId
-            case .all:
-                matchesOwner = true
-            }
-
-            return matchesOwner
-                && inspectionFilter.status.matches(job)
-                && job.matchesSearch(navigation.safetyInspectionSearchText)
-        }
-    }
-
-    private var locations: [OrderMapLocation] {
-        var grouped: [OrderMapCoordinateKey: OrderMapLocation] = [:]
-
-        for commission in mappableCommissions {
-            guard let coordinate = commission.coordinate else {
-                continue
-            }
-
-            let key = OrderMapCoordinateKey(coordinate)
-            grouped[key, default: OrderMapLocation(key: key)]
-                .commissions.append(commission)
-        }
-
-        for job in mappableSafetyInspections {
-            guard let coordinate = job.coordinate else {
-                continue
-            }
-
-            let key = OrderMapCoordinateKey(coordinate)
-            grouped[key, default: OrderMapLocation(key: key)]
-                .safetyInspections.append(job)
-        }
-
-        return grouped.values.sorted {
-            if $0.key.latitude == $1.key.latitude {
-                return $0.key.longitude < $1.key.longitude
-            }
-
-            return $0.key.latitude < $1.key.latitude
-        }
+    private var showsUserLocation: Bool {
+        scenePhase == .active && (
+            locationStore.authorizationStatus == .authorizedWhenInUse
+                || locationStore.authorizationStatus == .authorizedAlways
+        )
     }
 
     var body: some View {
-        Map(position: $cameraPosition) {
-            ForEach(mapPoints) { point in
-                if let coordinate = point.coordinate {
-                    Annotation(point.title, coordinate: coordinate, anchor: .bottom) {
-                        Button {
-                            selectedMapPoint = point
-                        } label: {
-                            MapPointLogoView(point: point)
-                                .frame(width: 36, height: 36)
-                                .padding(6)
-                                .background(.background, in: RoundedRectangle(cornerRadius: 10))
-                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(.teal, lineWidth: 2))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(point.title)
-                        .accessibilityHint("Öffnet Informationen und Routenführung")
-                    }
+        ClusteredOrderMapView(
+            content: content,
+            cameraRequest: cameraRequest,
+            showsUserLocation: showsUserLocation,
+            apiClient: session.apiClient,
+            onLocationUpdate: locationStore.updateFromMap,
+            onSelectLocations: { selection = .locations($0) },
+            onSelectPoint: { selection = .point($0) }
+        )
+        .overlay(alignment: .bottomTrailing) {
+            VStack(spacing: 12) {
+                Button(action: showOwnLocation) {
+                    Image(systemName: "location.fill")
+                        .frame(width: 44, height: 44)
                 }
-            }
-            ForEach(locations) { location in
-                Annotation(
-                    location.title,
-                    coordinate: location.coordinate,
-                    anchor: .bottom
-                ) {
-                    OrderMapLocationBadge(location: location)
+                .accessibilityLabel("Eigenen Standort anzeigen")
+                .accessibilityIdentifier("map.userLocation")
+                Button {
+                    cameraRequest = OrderMapCameraRequest(action: .overview)
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .frame(width: 44, height: 44)
                 }
+                .accessibilityLabel("Alle Kartenpunkte anzeigen")
+                .accessibilityIdentifier("map.overview")
             }
+            .font(.title3)
+            .buttonStyle(.plain)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .padding()
         }
         .safeAreaInset(edge: .top) {
             VStack(spacing: 8) {
                 Picker("Karteninhalt", selection: $displayMode) {
                     ForEach(MapDisplayMode.allCases) { mode in
-                        Text(mode.label)
-                            .tag(mode)
+                        Text(mode.label).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
-
+                .accessibilityIdentifier("map.displayMode")
                 HStack(spacing: 16) {
-                    Label(
-                        "Aufträge: \(mappableCommissions.count)",
-                        systemImage: "wrench.and.screwdriver.fill"
-                    )
-                    .foregroundStyle(.blue)
-
-                    Label(
-                        "Prüfungen: \(mappableSafetyInspections.count)",
-                        systemImage: "checklist"
-                    )
-                    .foregroundStyle(.orange)
+                    Label("Aufträge: \(content.counts.commissions)", systemImage: "wrench.and.screwdriver.fill")
+                        .foregroundStyle(.blue)
+                        .accessibilityIdentifier("map.commissionCount")
+                    Label("Prüfungen: \(content.counts.inspections)", systemImage: "checklist")
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("map.inspectionCount")
                 }
                 .font(.caption)
                 if displayMode != .commissions {
@@ -208,8 +159,13 @@ struct CommissionMapView: View {
         }
         .navigationTitle("Karte")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $selectedMapPoint) { point in
-            MapPointDetailView(point: point)
+        .sheet(item: $selection) { selection in
+            switch selection {
+            case .point(let point):
+                MapPointDetailView(point: point)
+            case .locations(let locations):
+                OrderMapLocationListView(locations: locations)
+            }
         }
         .safeAreaInset(edge: .bottom) {
             if let mapPointsError {
@@ -222,47 +178,62 @@ struct CommissionMapView: View {
                 .background(.regularMaterial)
             }
         }
-        .task { await loadMapPoints() }
-        .task {
-            await loadCommissionsIfNeeded()
+        .onChange(of: mapInput, initial: true) { _, input in
+            content = input.content()
         }
         .task(id: inspectionFilter) {
-            await loadSafetyInspections()
+            if loadsRemoteData { locationStore.requestLocation() }
+            async let pointLoad: Void = loadMapPoints()
+            async let commissionLoad: Void = loadCommissionsIfNeeded()
+            async let inspectionLoad: Void = loadSafetyInspections()
+            _ = await (pointLoad, commissionLoad, inspectionLoad)
+            guard !Task.isCancelled else { return }
+            content = mapInput.content()
+            cameraRequest = OrderMapCameraRequest(action: .overview, isAutomatic: true)
         }
         .onChange(of: inspections.revision) { _, _ in
             updateCachedSafetyInspections()
         }
         .onChange(of: displayMode) { _, _ in
-            cameraPosition = .automatic
+            cameraRequest = OrderMapCameraRequest(action: .overview)
         }
-        .onChange(of: locations.map(\.id)) { _, _ in
-            cameraPosition = .automatic
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active && loadsRemoteData { locationStore.requestLocation() }
         }
-        .onChange(of: mapPoints) { _, _ in
-            cameraPosition = .automatic
+        .alert("Standortzugriff fehlt", isPresented: $isLocationAlertPresented) {
+            Button("Einstellungen öffnen") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Der Standortzugriff ist deaktiviert oder eingeschränkt. Du kannst ihn in den iOS-Einstellungen prüfen.")
         }
         .alert(
             "Fehler",
             isPresented: Binding(
-                get: {
-                    errorMessage != nil
-                },
-                set: { visible in
-                    if !visible {
-                        errorMessage = nil
-                    }
-                }
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
             )
         ) {
-            Button("OK", role: .cancel) {
-                errorMessage = nil
-            }
+            Button("OK", role: .cancel) { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
         }
     }
 
+    private func showOwnLocation() {
+        if locationStore.authorizationStatus == .denied || locationStore.authorizationStatus == .restricted {
+            isLocationAlertPresented = true
+            return
+        }
+        locationStore.requestLocation()
+        cameraRequest = OrderMapCameraRequest(action: .userLocation)
+    }
+
     private func loadMapPoints() async {
+        guard loadsRemoteData else { return }
         do {
             let loaded = try await session.apiClient.fetchMapPoints(refresh: true)
             guard !Task.isCancelled else { return }
@@ -276,185 +247,103 @@ struct CommissionMapView: View {
     }
 
     private func loadCommissionsIfNeeded() async {
-        guard commissions == nil,
-              navigation.mapCommissions == nil else {
-            return
-        }
-
+        guard loadsRemoteData, commissions == nil, navigation.mapCommissions == nil else { return }
         do {
             let loadedCommissions = try await session.apiClient.fetchCommissions()
-
-            guard !Task.isCancelled else {
-                return
-            }
-
+            guard !Task.isCancelled else { return }
             fallbackCommissions = loadedCommissions.filter {
                 CommissionStatusFilter.activeLocalStatuses.contains($0.localStatus)
             }
         } catch {
-            guard !error.isRequestCancellation, !Task.isCancelled else {
-                return
-            }
-
+            guard !error.isRequestCancellation, !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
         }
     }
 
     private func updateCachedSafetyInspections() {
+        guard loadsRemoteData, providedSafetyInspections == nil else { return }
         if let cached = try? inspections.cachedJobs(
             status: inspectionFilter.status.rawValue,
             scope: inspectionFilter.owner.scope.rawValue,
             userId: inspectionFilter.owner.userId
         ) {
-            safetyInspections = cached
+            loadedSafetyInspections = cached
         }
     }
 
     private func loadSafetyInspections() async {
+        guard loadsRemoteData, providedSafetyInspections == nil else { return }
         let requestedFilter = inspectionFilter
-        safetyInspections = []
+        loadedSafetyInspections = []
         errorMessage = nil
         updateCachedSafetyInspections()
-
         do {
             let loadedJobs = try await session.apiClient.fetchSafetyInspections(
                 status: requestedFilter.status.rawValue,
                 scope: requestedFilter.owner.scope.rawValue,
                 userId: requestedFilter.owner.userId
             )
-
-            guard !Task.isCancelled,
-                  requestedFilter == inspectionFilter else {
-                return
-            }
-
-            safetyInspections = loadedJobs
-            cameraPosition = .automatic
+            guard !Task.isCancelled, requestedFilter == inspectionFilter else { return }
+            loadedSafetyInspections = loadedJobs
         } catch {
-            if error.isRequestCancellation
-                || Task.isCancelled
-                || requestedFilter != inspectionFilter {
-                return
-            }
-
+            guard !error.isRequestCancellation, !Task.isCancelled, requestedFilter == inspectionFilter else { return }
             errorMessage = error.localizedDescription
         }
     }
 }
 
-private struct OrderMapCoordinateKey: Hashable {
-    let latitude: Double
-    let longitude: Double
-
-    init(_ coordinate: CLLocationCoordinate2D) {
-        let precision = 1_000_000.0
-        latitude = (coordinate.latitude * precision).rounded() / precision
-        longitude = (coordinate.longitude * precision).rounded() / precision
-    }
-}
-
-private struct OrderMapLocation: Identifiable {
-    let key: OrderMapCoordinateKey
-    var commissions: [Commission] = []
-    var safetyInspections: [SafetyInspectionJob] = []
+private enum OrderMapSelection: Identifiable {
+    case point(MapPoint)
+    case locations([OrderMapLocation])
 
     var id: String {
-        "location:\(key.latitude):\(key.longitude)"
-    }
-
-    var coordinate: CLLocationCoordinate2D {
-        CLLocationCoordinate2D(
-            latitude: key.latitude,
-            longitude: key.longitude
-        )
-    }
-
-    var title: String {
-        if commissions.count == 1 && safetyInspections.isEmpty {
-            if commissions[0].isEconomicUnitOrder {
-                return [commissions[0].objectDisplayTitle, commissions[0].economicUnitDisplayName]
-                    .compactMap { $0 }.joined(separator: " · ")
-            }
-            return commissions[0].displayTitle
+        switch self {
+        case .point(let point): return "point:\(point.id)"
+        case .locations: return "locations"
         }
-
-        if safetyInspections.count == 1 && commissions.isEmpty {
-            return safetyInspections[0].group.name
-        }
-
-        var parts: [String] = []
-
-        if !commissions.isEmpty {
-            parts.append(
-                commissions.count == 1
-                ? "1 Auftrag"
-                : "\(commissions.count) Aufträge"
-            )
-        }
-
-        if !safetyInspections.isEmpty {
-            parts.append(
-                safetyInspections.count == 1
-                ? "1 Prüfung"
-                : "\(safetyInspections.count) Prüfungen"
-            )
-        }
-
-        return parts.joined(separator: " · ")
-    }
-
-    var inspectionColor: Color {
-        safetyInspections.contains { $0.isOverdue } ? .red : .orange
     }
 }
 
-private struct OrderMapLocationBadge: View {
-    let location: OrderMapLocation
+private struct OrderMapLocationListView: View {
+    @Environment(\.dismiss) private var dismiss
+    let locations: [OrderMapLocation]
 
     var body: some View {
-        HStack(spacing: 8) {
-            if !location.commissions.isEmpty {
-                Label(
-                    "\(location.commissions.count)",
-                    systemImage: "wrench.and.screwdriver.fill"
-                )
-                .foregroundStyle(.blue)
+        NavigationStack {
+            List {
+                ForEach(locations) { location in
+                    Section(location.title) {
+                        ForEach(location.commissions) { commission in
+                            NavigationLink {
+                                CommissionDetailView(commissionId: commission.id)
+                            } label: {
+                                Label(commission.displayTitle, systemImage: "wrench.and.screwdriver.fill")
+                            }
+                        }
+                        ForEach(location.safetyInspections) { job in
+                            NavigationLink {
+                                SafetyInspectionDetailView(jobId: job.id)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(job.template.name).font(.headline)
+                                    Text(job.objectTitle).font(.subheadline)
+                                    Text(job.statusLabel)
+                                        .font(.caption)
+                                        .foregroundStyle(job.isOverdue ? Color.red : Color.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
             }
-
-            if !location.safetyInspections.isEmpty {
-                Label(
-                    "\(location.safetyInspections.count)",
-                    systemImage: "checklist"
-                )
-                .foregroundStyle(location.inspectionColor)
+            .navigationTitle("Einträge auf der Karte")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Schließen") { dismiss() }
+                }
             }
-        }
-        .font(.caption.weight(.semibold))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(.regularMaterial, in: Capsule())
-        .shadow(radius: 2)
-        .accessibilityLabel(location.title)
-    }
-}
-
-enum MapDisplayMode: String, CaseIterable, Identifiable {
-    case commissions
-    case safetyInspections
-    case both
-
-    var id: String {
-        rawValue
-    }
-
-    var label: String {
-        switch self {
-        case .commissions:
-            return "Aufträge"
-        case .safetyInspections:
-            return "Prüfungen"
-        case .both:
-            return "Beides"
         }
     }
 }
+

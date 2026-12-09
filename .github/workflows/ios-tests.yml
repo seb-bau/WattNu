@@ -47,7 +47,8 @@ jobs:
           echo "SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$SIMULATOR_ID" -b 2>&1 | tee "$RUNNER_TEMP/simulator.log"
       - name: Swift-Pakete zwischenspeichern
-        timeout-minutes: 2
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/DerivedData/SourcePackages
@@ -84,6 +85,18 @@ jobs:
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 120 \
             -enableCodeCoverage NO CODE_SIGNING_ALLOWED=NO test-without-building \
             2>&1 | tee "$RUNNER_TEMP/category-tests.log"
+      - name: Kartenbedienung und Kartenpunkte prüfen
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          xcodebuild -project WattNu.xcodeproj -scheme WattNu \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -destination-timeout 60 -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -resultBundlePath "$RUNNER_TEMP/MapTests.xcresult" \
+            -only-testing:WattNuUITests/OrderMapLayoutTests -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 120 \
+            -enableCodeCoverage NO CODE_SIGNING_ALLOWED=NO test-without-building \
+            2>&1 | tee "$RUNNER_TEMP/map-tests.log"
       - name: Layout und Bedienung prüfen
         if: github.event_name != 'pull_request'
         timeout-minutes: 5
@@ -161,4 +174,5 @@ jobs:
             ${{ runner.temp }}/devices.json
           if-no-files-found: ignore
           retention-days: 7
+
 
