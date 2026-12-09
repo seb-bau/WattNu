@@ -81,6 +81,7 @@ final class LocationStore: NSObject, ObservableObject, CLLocationManagerDelegate
     func updateFromMap(_ location: CLLocation) {
         guard manager.authorizationStatus == .authorizedWhenInUse
                 || manager.authorizationStatus == .authorizedAlways else { return }
+        if let currentLocation, location.timestamp.timeIntervalSince(currentLocation.timestamp) < 15 { return }
         accept(location)
     }
 

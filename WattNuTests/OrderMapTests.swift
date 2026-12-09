@@ -77,7 +77,7 @@ struct OrderMapTests {
         #expect(coordinator.locations.mapValues { ObjectIdentifier($0) } == identities)
         #expect(coordinator.locations.count == 2000)
         #expect(coordinator.locations[content.locations.first!.id]?.location.safetyInspections.first?.status == "in_progress")
-        #expect(map.visibleMapRect == viewport)
+        #expect(MKMapRectEqualToRect(map.visibleMapRect, viewport))
         #expect(!map.showsUserLocation)
         #expect(coordinator.mapView(map, viewFor: map.userLocation) == nil)
         ClusteredOrderMapView.dismantleUIView(map, coordinator: coordinator)

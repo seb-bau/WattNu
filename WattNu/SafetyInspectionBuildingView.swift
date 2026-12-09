@@ -54,7 +54,7 @@ struct InspectionBuildingGroup: Identifiable {
                 return left.building.id.level < right.building.id.level
             }
             return left.building.id.objectId < right.building.id.objectId
-        }.map(\.building)
+        }.map { $0.building }
     }
 
     private var representative: SafetyInspectionJob {
