@@ -38,10 +38,7 @@ struct CommissionListView: View {
                     }
                 }
             },
-            ToolbarAction(id: "map", title: "Karte anzeigen", systemImage: "map") { isMapPresented = true },
-            ToolbarAction(id: "reload", title: "Aktualisieren", systemImage: "arrow.clockwise") {
-                Task { await loadInitialData() }
-            }
+            ToolbarAction(id: "map", title: "Karte anzeigen", systemImage: "map") { isMapPresented = true }
         ]
     }
 
@@ -161,79 +158,79 @@ struct CommissionListView: View {
                     .background(Color(.systemGroupedBackground))
                 }
 
-                Group {
-                    if (!hasLoadedCommissions || (isLoadingCommissions && commissions.isEmpty)) && errorMessage == nil {
-                        ProgressView("Aufträge werden geladen …")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else if items.isEmpty {
-                        ContentUnavailableView("Keine Aufträge", systemImage: "tray", description: Text("Es sind aktuell keine passenden Aufträge vorhanden."))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        List(items) { commission in
-                            Button {
-                                navigation.commissionPath.append(
-                                    commission.id
-                                )
-                            } label: {
-                                VStack(
-                                    alignment: .leading,
-                                    spacing: 5
-                                ) {
-                                    CommissionRowView(
-                                        commission: commission
-                                    )
-
-                                    let unreadCount =
-                                        processInfos.unreadCount(
-                                            commissionId:
-                                                commission.id
-                                        )
-
-                                    if unreadCount > 0 {
-                                        Label(
-                                            "\(unreadCount) ungelesene Infos",
-                                            systemImage:
-                                                "text.bubble.fill"
-                                        )
-                                        .font(
-                                            .caption.weight(
-                                                .semibold
-                                            )
-                                        )
-                                        .foregroundStyle(.red)
-                                    }
-                                }
-                                .frame(
-                                    maxWidth: .infinity,
-                                    alignment: .leading
-                                )
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(
-                                EdgeInsets(
-                                    top: 7,
-                                    leading: 16,
-                                    bottom: 7,
-                                    trailing: 16
-                                )
+                List(items) { commission in
+                    Button {
+                        navigation.commissionPath.append(
+                            commission.id
+                        )
+                    } label: {
+                        VStack(
+                            alignment: .leading,
+                            spacing: 5
+                        ) {
+                            CommissionRowView(
+                                commission: commission
                             )
-                            .listRowBackground(Color.clear)
+
+                            let unreadCount =
+                                processInfos.unreadCount(
+                                    commissionId:
+                                        commission.id
+                                )
+
+                            if unreadCount > 0 {
+                                Label(
+                                    "\(unreadCount) ungelesene Infos",
+                                    systemImage:
+                                        "text.bubble.fill"
+                                )
+                                .font(
+                                    .caption.weight(
+                                        .semibold
+                                    )
+                                )
+                                .foregroundStyle(.red)
+                            }
                         }
-                        .listStyle(.plain)
-                        .scrollContentBackground(.hidden)
-                        .background(Color(.systemGroupedBackground))
-                        .refreshable {
-                            await loadInitialData()
+                        .frame(
+                            maxWidth: .infinity,
+                            alignment: .leading
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(
+                        EdgeInsets(
+                            top: 7,
+                            leading: 16,
+                            bottom: 7,
+                            trailing: 16
+                        )
+                    )
+                    .listRowBackground(Color.clear)
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .background(Color(.systemGroupedBackground))
+                .scrollBounceBehavior(.always, axes: .vertical)
+                .overlay {
+                    Group {
+                        if (!hasLoadedCommissions || (isLoadingCommissions && commissions.isEmpty)) && errorMessage == nil {
+                            ProgressView("Aufträge werden geladen …")
+                        } else if items.isEmpty {
+                            ContentUnavailableView("Keine Aufträge", systemImage: "tray", description: Text("Es sind aktuell keine passenden Aufträge vorhanden."))
                         }
                     }
+                    .allowsHitTesting(false)
                 }
+                .refreshable {
+                    await loadInitialData(refresh: true)
+                }
+                .accessibilityIdentifier("commissions.list")
             }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    ToolbarActionsMenu(title: "Auftragsaktionen", identifier: "commissions.actions", actions: toolbarActions)
-                }
+                ToolbarActions(identifier: "commissions.actions", actions: toolbarActions)
             }
             .navigationDestination(isPresented: $isMapPresented) {
                 CommissionMapView(commissions: items)
@@ -313,8 +310,8 @@ struct CommissionListView: View {
         }
     }
 
-    private func loadInitialData() async {
-        await loadCommissionUsers()
+    private func loadInitialData(refresh: Bool = false) async {
+        await loadCommissionUsers(refresh: refresh)
 
         guard !Task.isCancelled else {
             return
@@ -323,14 +320,14 @@ struct CommissionListView: View {
         await loadCommissions()
     }
 
-    private func loadCommissionUsers() async {
+    private func loadCommissionUsers(refresh: Bool = false) async {
         guard !Task.isCancelled else {
             return
         }
 
         do {
             let users = try await session.apiClient
-                .fetchCommissionUsers()
+                .fetchCommissionUsers(refresh: refresh)
 
             commissionUsers = users
 

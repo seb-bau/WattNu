@@ -263,7 +263,7 @@ final class SafetyInspectionOfflineStore: ObservableObject {
         monitor.start(queue: DispatchQueue(label: "inspection.network"))
     }
 
-    func bind(user: AppUser?, baseURL: URL, token: String?) throws {
+    func bind(user: AppUser?, baseURL: URL, token: String?, session: URLSession = .shared) throws {
         guard let user, let token else {
             stop()
             return
@@ -302,7 +302,7 @@ final class SafetyInspectionOfflineStore: ObservableObject {
             try? cleanUnreferencedPhotos()
         }
         self.user = user
-        let client = APIClient(baseURL: baseURL)
+        let client = APIClient(baseURL: baseURL, session: session)
         client.accessToken = token
         transport = client
         requestSync()
@@ -529,6 +529,7 @@ final class SafetyInspectionOfflineStore: ObservableObject {
 
     private func loadCached<T>(
         key: String,
+        refreshBeforeReturning: Bool = false,
         cached: @escaping @MainActor () throws -> T?,
         fetch: @escaping @MainActor (APIClient) async throws -> T,
         store: @escaping @MainActor (T) throws -> Void
@@ -539,7 +540,7 @@ final class SafetyInspectionOfflineStore: ObservableObject {
 
         let expectedGeneration = generation
 
-        if let value = try cached() {
+        if !refreshBeforeReturning, let value = try cached() {
             if isActive, refreshTasks[key] == nil {
                 refreshTasks[key] = Task { [weak self] in
                     guard let self else { return }
@@ -591,9 +592,10 @@ final class SafetyInspectionOfflineStore: ObservableObject {
         }
     }
 
-    func fetchUsers() async throws -> [AppUser] {
+    func fetchUsers(refresh: Bool = false) async throws -> [AppUser] {
         try await loadCached(
             key: "users",
+            refreshBeforeReturning: refresh,
             cached: {
                 try self.cachedUsers()
             },
@@ -956,7 +958,8 @@ final class SafetyInspectionOfflineStore: ObservableObject {
         status: String,
         scope: String,
         overdue: Bool,
-        userId: Int?
+        userId: Int?,
+        refresh: Bool = false
     ) async throws -> [SafetyInspectionJob] {
         let key = listKey(
             status: status,
@@ -969,6 +972,7 @@ final class SafetyInspectionOfflineStore: ObservableObject {
 
         return try await loadCached(
             key: key,
+            refreshBeforeReturning: refresh,
             cached: {
                 try self.cachedJobs(
                     status: status,
@@ -2332,4 +2336,3 @@ extension SafetyInspectionOfflineStore {
         }
     }
 }
-

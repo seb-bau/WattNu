@@ -16,6 +16,24 @@ struct ToolbarAction: Identifiable {
     }
 }
 
+struct ToolbarActions: ToolbarContent {
+    let identifier: String
+    let actions: [ToolbarAction]
+
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .automatic) {
+            ForEach(actions) { item in
+                Button(action: item.action) {
+                    Label(item.title, systemImage: item.systemImage)
+                }
+                .disabled(!item.isEnabled)
+                .accessibilityLabel(item.title)
+                .accessibilityIdentifier("\(identifier).\(item.id)")
+            }
+        }
+    }
+}
+
 struct ToolbarActionsMenu: View {
     let title: String
     let identifier: String

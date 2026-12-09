@@ -35,9 +35,7 @@ struct SafetyInspectionListView: View {
     @State private var errorMessage: String?
     private var toolbarActions: [ToolbarAction] {
         if isCategoryOverview {
-            return [ToolbarAction(id: "reload", title: "Aktualisieren", systemImage: "arrow.clockwise") {
-                Task { await loadInitialData() }
-            }]
+            return []
         }
         return [
             ToolbarAction(id: "filter", title: "Filter anzeigen", systemImage: "line.3.horizontal.decrease.circle") {
@@ -49,10 +47,7 @@ struct SafetyInspectionListView: View {
                     if !isSearchVisible { navigation.safetyInspectionSearchText = "" }
                 }
             },
-            ToolbarAction(id: "map", title: "Karte anzeigen", systemImage: "map") { isMapPresented = true },
-            ToolbarAction(id: "reload", title: "Aktualisieren", systemImage: "arrow.clockwise") {
-                Task { await loadInitialData() }
-            }
+            ToolbarAction(id: "map", title: "Karte anzeigen", systemImage: "map") { isMapPresented = true }
         ]
     }
 
@@ -346,10 +341,12 @@ struct SafetyInspectionListView: View {
         }
         .overlay {
             if availableCategories.isEmpty {
-                ContentUnavailableView("Keine Prüfkategorien", systemImage: "folder", description: Text("Es sind noch keine Kategorien verfügbar. Bitte die Prüfungen aktualisieren."))
+                ContentUnavailableView("Keine Prüfkategorien", systemImage: "folder", description: Text("Es sind noch keine Kategorien verfügbar. Zum Aktualisieren nach unten ziehen."))
+                    .allowsHitTesting(false)
             }
         }
-        .refreshable { await loadInitialData() }
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .refreshable { await loadInitialData(refresh: true) }
         .accessibilityIdentifier("inspection.categories")
     }
 
@@ -394,24 +391,6 @@ struct SafetyInspectionListView: View {
                 Group {
                     if isCategoryOverview {
                         categoryOverview
-                    } else if (isLoading || isLoadingUsers) && buildings.isEmpty {
-                        ProgressView("Prüfaufträge werden geladen …")
-                            .frame(
-                                maxWidth: .infinity,
-                                maxHeight: .infinity
-                            )
-                    } else if buildings.isEmpty {
-                        ContentUnavailableView(
-                            "Keine passenden Gebäude",
-                            systemImage: "checklist",
-                            description: Text(
-                                "Es sind aktuell keine passenden Prüfaufträge vorhanden."
-                            )
-                        )
-                        .frame(
-                            maxWidth: .infinity,
-                            maxHeight: .infinity
-                        )
                     } else {
                         List {
                             ForEach(buildings) { building in
@@ -444,9 +423,21 @@ struct SafetyInspectionListView: View {
                         }
                         .listStyle(.insetGrouped)
                         .listSectionSpacing(.compact)
-                        .refreshable {
-                            await loadInitialData()
+                        .scrollBounceBehavior(.always, axes: .vertical)
+                        .overlay {
+                            Group {
+                                if (isLoading || isLoadingUsers) && buildings.isEmpty {
+                                    ProgressView("Prüfaufträge werden geladen …")
+                                } else if buildings.isEmpty {
+                                    ContentUnavailableView("Keine passenden Gebäude", systemImage: "checklist", description: Text("Es sind aktuell keine passenden Prüfaufträge vorhanden."))
+                                }
+                            }
+                            .allowsHitTesting(false)
                         }
+                        .refreshable {
+                            await loadInitialData(refresh: true)
+                        }
+                        .accessibilityIdentifier("inspections.list")
                     }
                 }
             }
@@ -456,9 +447,7 @@ struct SafetyInspectionListView: View {
                 filterSheet
             }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    ToolbarActionsMenu(title: "Prüfungsaktionen", identifier: "inspections.actions", actions: toolbarActions)
-                }
+                ToolbarActions(identifier: "inspections.actions", actions: toolbarActions)
             }
             .navigationDestination(isPresented: $isMapPresented) {
                 CommissionMapView(
@@ -526,13 +515,13 @@ struct SafetyInspectionListView: View {
     }
 
     @MainActor
-    private func loadInitialData() async {
+    private func loadInitialData(refresh: Bool = false) async {
         guard loadsRemoteData, !Task.isCancelled else { return }
 
         locationStore.requestLocation()
 
-        async let userLoad: Void = loadInspectionUsers()
-        async let jobLoad: Void = loadJobs()
+        async let userLoad: Void = loadInspectionUsers(refresh: refresh)
+        async let jobLoad: Void = loadJobs(refresh: refresh)
 
         _ = await (userLoad, jobLoad)
         if category == nil {
@@ -541,7 +530,7 @@ struct SafetyInspectionListView: View {
     }
 
     @MainActor
-    private func loadInspectionUsers() async {
+    private func loadInspectionUsers(refresh: Bool = false) async {
         guard loadsRemoteData, !Task.isCancelled else { return }
 
         usersLoadRevision += 1
@@ -558,7 +547,7 @@ struct SafetyInspectionListView: View {
         }
 
         do {
-            let users = try await session.apiClient.fetchSafetyInspectionUsers()
+            let users = try await session.apiClient.fetchSafetyInspectionUsers(refresh: refresh)
 
             guard !Task.isCancelled,
                   requestedRevision == usersLoadRevision else {
@@ -583,7 +572,7 @@ struct SafetyInspectionListView: View {
     }
 
     @MainActor
-    private func loadJobs() async {
+    private func loadJobs(refresh: Bool = false) async {
         guard loadsRemoteData, !Task.isCancelled else { return }
 
         loadRevision += 1
@@ -610,7 +599,8 @@ struct SafetyInspectionListView: View {
             let loadedJobs = try await session.apiClient.fetchSafetyInspections(
                 status: requestedLoadStatus.rawValue,
                 scope: requestedOwner.scope.rawValue,
-                userId: requestedOwner.userId
+                userId: requestedOwner.userId,
+                refresh: refresh
             )
 
             guard !Task.isCancelled,
@@ -738,5 +728,3 @@ extension SafetyInspectionJob {
         return terms.allSatisfy { text.contains(String($0)) }
     }
 }
-
-

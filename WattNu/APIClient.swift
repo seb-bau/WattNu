@@ -333,9 +333,9 @@ final class APIClient {
         return response.item
     }
     
-    func fetchCommissionUsers() async throws -> [AppUser] {
+    func fetchCommissionUsers(refresh: Bool = false) async throws -> [AppUser] {
         try requireToken()
-        let response: ListResponse<AppUser> = try await request(path: "/api/commissions/users")
+        let response: ListResponse<AppUser> = try await request(path: "/api/commissions/users", refreshBeforeReturning: refresh)
         return response.items
     }
 
@@ -1595,23 +1595,24 @@ private extension Data {
 
 @MainActor
 extension APIClient {
-    func fetchSafetyInspectionUsers() async throws -> [AppUser] {
+    func fetchSafetyInspectionUsers(refresh: Bool = false) async throws -> [AppUser] {
         if let safetyInspectionStore {
-            return try await safetyInspectionStore.fetchUsers()
+            return try await safetyInspectionStore.fetchUsers(refresh: refresh)
         }
         return try await fetchSafetyInspectionUsersRemote()
     }
 
     func fetchSafetyInspections(
         status: String = "active", scope: String = "mine",
-        overdueOnly: Bool = false, userId: Int? = nil
+        overdueOnly: Bool = false, userId: Int? = nil, refresh: Bool = false
     ) async throws -> [SafetyInspectionJob] {
         if let safetyInspectionStore {
             return try await safetyInspectionStore.fetchJobs(
                 status: status,
                 scope: scope,
                 overdue: overdueOnly,
-                userId: userId
+                userId: userId,
+                refresh: refresh
             )
         }
         return try await fetchSafetyInspectionsRemote(
@@ -1792,5 +1793,3 @@ extension APIClient {
 private struct InspectionOfflineIDs: Encodable {
     let ids: [Int]
 }
-
-

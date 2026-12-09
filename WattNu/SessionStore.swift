@@ -72,10 +72,10 @@ final class SessionStore: ObservableObject {
         mobileConfig?.showWorkTimeTargetTimes ?? true
     }
 
-    init() {
+    init(apiClient: APIClient? = nil) {
         let settings = LocalAppSettings()
         self.localSettings = settings
-        self.apiClient = APIClient(baseURL: settings.baseURL ?? URL(string: "http://127.0.0.1:5000")!)
+        self.apiClient = apiClient ?? APIClient(baseURL: settings.baseURL ?? URL(string: "http://127.0.0.1:5000")!)
         self.accessToken = tokenStore.readToken()
         self.user = Self.readStoredUser()
         self.apiClient.accessToken = accessToken
@@ -580,4 +580,3 @@ final class SessionStore: ObservableObject {
         static let storedUser = "storedUser"
     }
 }
-
