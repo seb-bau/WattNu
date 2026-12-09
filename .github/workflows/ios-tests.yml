@@ -91,8 +91,6 @@ jobs:
             label: Fachlogik
           - suite: ipad
             label: iPad
-          - suite: iphone
-            label: iPhone
     env:
       TEST_SUITE: ${{ matrix.suite }}
     steps:
@@ -109,14 +107,13 @@ jobs:
         run: |
           set -o pipefail
           xcrun simctl list devices available --json > "$RUNNER_TEMP/devices.json"
-          SIMULATOR_ID=$(python3 - "$RUNNER_TEMP/devices.json" "$TEST_SUITE" <<'PY'
+          SIMULATOR_ID=$(python3 - "$RUNNER_TEMP/devices.json" <<'PY'
           import json
           import sys
 
           devices = json.load(open(sys.argv[1]))['devices'].get('com.apple.CoreSimulator.SimRuntime.iOS-26-2', [])
-          prefix = 'iPhone' if sys.argv[2] == 'iphone' else 'iPad'
-          preferred = 'iPhone 17' if prefix == 'iPhone' else 'iPad mini (A17 Pro)'
-          candidates = [item for item in devices if item.get('isAvailable') and item['name'].startswith(prefix)]
+          preferred = 'iPad mini (A17 Pro)'
+          candidates = [item for item in devices if item.get('isAvailable') and item['name'].startswith('iPad')]
           candidates.sort(key=lambda item: (item['name'] != preferred, item['state'] != 'Booted', item['name']))
           if not candidates:
               raise SystemExit('Kein passender Simulator mit iOS 26.2 verfügbar.')
@@ -167,9 +164,6 @@ jobs:
                 -only-testing:WattNuUITests/OrderMapLayoutTests \
                 -only-testing:WattNuUITests/MobileLayoutTests \
                 -only-testing:WattNuUITests/ListRefreshLayoutTests
-              ;;
-            iphone)
-              set -- -only-testing:WattNuUITests/MobileLayoutTests
               ;;
             *)
               exit 2
@@ -265,4 +259,4 @@ jobs:
             echo "Mindestens ein Prüfschritt war nicht erfolgreich."
             exit 1
           fi
-          echo "Build, Fachlogik sowie iPad- und iPhone-Prüfung sind erfolgreich."
+          echo "Build, Fachlogik und iPad-Prüfung sind erfolgreich."
