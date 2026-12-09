@@ -30,7 +30,7 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
           xcodebuild -version
       - name: Simulator einrichten
-        timeout-minutes: 3
+        timeout-minutes: 5
         run: |
           set -o pipefail
           xcrun simctl list devices available --json > "$RUNNER_TEMP/devices.json"
