@@ -73,7 +73,8 @@ struct OrderMapLayoutTestView: View {
             navigation.safetyInspectionOwnerFilter = .all
             navigation.safetyInspectionStatusFilter = .active
             navigation.safetyInspectionSearchText = ""
-            jobs = try! OrderMapFixtures.jobs(count: 2000)
+            let count = ProcessInfo.processInfo.arguments.contains("--map-point-details") ? 1 : 40
+            jobs = try! OrderMapFixtures.jobs(count: count)
             commissions = try! (1...10).map { try OrderMapFixtures.commission($0) }
             isPrepared = true
         }

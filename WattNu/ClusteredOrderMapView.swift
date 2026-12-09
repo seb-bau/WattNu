@@ -43,7 +43,23 @@ final class OrderMapPointAnnotation: NSObject, MKAnnotation {
 
 final class OrderMapMarkerView: MKMarkerAnnotationView {
     static let reuseIdentifier = "order-location"
-    static let clusterReuseIdentifier = "order-cluster"
+    static let clusterReuseIdentifier = MKMapViewDefaultClusterAnnotationViewReuseIdentifier
+
+    override init(annotation: (any MKAnnotation)?, reuseIdentifier: String?) {
+        super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
+        clusteringIdentifier = reuseIdentifier == Self.reuseIdentifier ? "orders" : nil
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func prepareForDisplay() {
+        super.prepareForDisplay()
+        if let location = annotation as? OrderMapLocationAnnotation {
+            configure(locations: [location.location], isCluster: false)
+        } else if let cluster = annotation as? MKClusterAnnotation {
+            configure(locations: cluster.memberAnnotations.compactMap { ($0 as? OrderMapLocationAnnotation)?.location }, isCluster: true)
+        }
+    }
 
     func configure(locations: [OrderMapLocation], isCluster: Bool) {
         let counts = OrderMapCounts(locations: locations)
@@ -65,6 +81,7 @@ final class OrderMapMarkerView: MKMarkerAnnotationView {
         glyphText = counts.total > 1 ? String(counts.total) : nil
         glyphImage = counts.total > 1 ? nil : UIImage(systemName: counts.inspections > 0 ? "checklist" : "wrench.and.screwdriver.fill")
         isAccessibilityElement = true
+        accessibilityTraits = .button
         if !isCluster, let location = locations.first, location.title != counts.summary {
             accessibilityLabel = "\(location.title). \(counts.summary)"
         } else {
@@ -96,6 +113,7 @@ final class OrderMapPointAnnotationView: MKAnnotationView {
         clusteringIdentifier = nil
         displayPriority = .required
         isAccessibilityElement = true
+        accessibilityTraits = .button
         accessibilityHint = "Öffnet Informationen und Routenführung"
     }
 

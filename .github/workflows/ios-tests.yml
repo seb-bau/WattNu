@@ -84,7 +84,7 @@ jobs:
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 120 \
             -enableCodeCoverage NO CODE_SIGNING_ALLOWED=NO test-without-building \
             2>&1 | tee "$RUNNER_TEMP/category-tests.log"
-      - name: Karten mit 2000 Prüfungen und Kartenpunkte prüfen
+      - name: Kartenbedienung und Kartenpunkte prüfen
         timeout-minutes: 5
         run: |
           set -o pipefail

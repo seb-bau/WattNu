@@ -2,6 +2,7 @@ import CoreLocation
 import Foundation
 import MapKit
 import Testing
+import UIKit
 @testable import WattNu
 
 @MainActor
@@ -101,6 +102,30 @@ struct OrderMapTests {
         #expect(MKMapRectEqualToRect(map.visibleMapRect, viewport))
     }
 
+    @Test func mapKitAutomaticallyClustersTwoThousandPositionsOnScreen() async throws {
+        let window = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow })
+        let host = try #require(window.rootViewController?.view)
+        let coordinator = makeCoordinator()
+        let observer = ClusterObserver(coordinator: coordinator)
+        let map = ClusteredOrderMapView.makeMapView(coordinator: coordinator)
+        map.delegate = observer
+        map.frame = host.bounds
+        host.addSubview(map)
+        defer {
+            ClusteredOrderMapView.dismantleUIView(map, coordinator: coordinator)
+            map.removeFromSuperview()
+        }
+        let content = OrderMapContent(safetyInspections: try OrderMapFixtures.jobs(count: 2000))
+        coordinator.update(map, content: content, cameraRequest: OrderMapCameraRequest(action: .overview), showsUserLocation: false)
+        map.layoutIfNeeded()
+        for _ in 0..<100 {
+            if observer.largestCluster > 1 { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(content.counts.inspections == 2000)
+        #expect(observer.largestCluster > 1)
+    }
+
     @Test func changedCoordinatesRemoveTheOldPositionAndKeepLogoPointsSeparate() throws {
         let coordinator = makeCoordinator()
         let map = ClusteredOrderMapView.makeMapView(coordinator: coordinator)
@@ -144,5 +169,27 @@ struct OrderMapTests {
             apiClient: APIClient(baseURL: URL(string: "https://example.invalid")!),
             onLocationUpdate: { _ in }, onSelectLocations: { _ in }, onSelectPoint: { _ in }
         )
+    }
+
+    private final class ClusterObserver: NSObject, MKMapViewDelegate {
+        let coordinator: ClusteredOrderMapView.Coordinator
+        private(set) var largestCluster = 0
+
+        init(coordinator: ClusteredOrderMapView.Coordinator) {
+            self.coordinator = coordinator
+            super.init()
+        }
+
+        func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? {
+            coordinator.mapView(mapView, viewFor: annotation)
+        }
+
+        func mapView(_ mapView: MKMapView, didAdd views: [MKAnnotationView]) {
+            for view in views {
+                if let cluster = view.annotation as? MKClusterAnnotation {
+                    largestCluster = max(largestCluster, cluster.memberAnnotations.count)
+                }
+            }
+        }
     }
 }

@@ -7,14 +7,12 @@ final class OrderMapLayoutTests: XCTestCase {
     }
 
     @MainActor
-    func testTwoThousandInspectionsClusterAndMapControlsRemainUsableAfterRotation() throws {
+    func testMapControlsRemainUsableAfterRotationAndContentChanges() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--map-tests"]
         app.launch()
         defer { XCUIDevice.shared.orientation = .portrait }
-        XCTAssertTrue(app.staticTexts["Prüfungen: 2000"].waitForExistence(timeout: 20), app.debugDescription)
-        let cluster = app.descendants(matching: .any).matching(identifier: "map.cluster").firstMatch
-        XCTAssertTrue(cluster.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Prüfungen: 40"].waitForExistence(timeout: 20), app.debugDescription)
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
             XCUIDevice.shared.orientation = orientation
             let location = app.buttons["map.userLocation"]
@@ -23,22 +21,22 @@ final class OrderMapLayoutTests: XCTestCase {
             XCTAssertTrue(location.isHittable)
             XCTAssertTrue(overview.isHittable)
             overview.tap()
-            XCTAssertTrue(app.staticTexts["Prüfungen: 2000"].exists)
+            XCTAssertTrue(app.staticTexts["Prüfungen: 40"].exists)
         }
         app.segmentedControls["map.displayMode"].buttons["Aufträge"].tap()
         XCTAssertTrue(app.staticTexts["Aufträge: 10"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Prüfungen: 0"].exists)
         app.segmentedControls["map.displayMode"].buttons["Beides"].tap()
-        XCTAssertTrue(app.staticTexts["Prüfungen: 2000"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Prüfungen: 40"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Aufträge: 10"].exists)
     }
 
     @MainActor
     func testBackendMapPointKeepsItsDetailsAndDirections() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--map-tests"]
+        app.launchArguments = ["--map-tests", "--map-point-details"]
         app.launch()
-        let point = app.descendants(matching: .any).matching(identifier: "map.point.7").firstMatch
+        let point = app.buttons["map.point.7"]
         XCTAssertTrue(point.waitForExistence(timeout: 20), app.debugDescription)
         point.tap()
         XCTAssertTrue(app.staticTexts["Zwei Ladepunkte"].waitForExistence(timeout: 5), app.debugDescription)
