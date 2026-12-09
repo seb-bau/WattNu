@@ -175,6 +175,8 @@ struct SafetyInspectionListView: View {
 
     private var filteredJobs: [SafetyInspectionJob] {
         let today = Formatters.apiDateText(Date())
+        let categoryId = selectedCategoryId
+        let templateId = selectedTemplateId
         let searchText = navigation.safetyInspectionSearchText
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -191,8 +193,8 @@ struct SafetyInspectionListView: View {
             }
 
             return matchesOwner
-                && job.matchesInspectionCategory(selectedCategoryId)
-                && (selectedTemplateId == nil || job.template.id == selectedTemplateId)
+                && job.matchesInspectionCategory(categoryId)
+                && (templateId == nil || job.template.id == templateId)
                 && statusFilter.matches(job)
                 && visitFilter.matches(job, today: today)
                 && (searchText.isEmpty || job.matchesSearch(searchText))
@@ -388,7 +390,7 @@ struct SafetyInspectionListView: View {
     }
 
     private var screen: some View {
-        let buildings = visibleBuildings
+        let buildings = isCategoryOverview ? [] : visibleBuildings
         let jobCount = buildings.reduce(0) { $0 + $1.jobs.count }
         return VStack(spacing: 0) {
                 if !isCategoryOverview {
