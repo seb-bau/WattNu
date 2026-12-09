@@ -63,6 +63,7 @@ jobs:
             -enableCodeCoverage NO CODE_SIGNING_ALLOWED=NO build-for-testing \
             2>&1 | tee "$RUNNER_TEMP/build.log"
       - name: Simulatorstart abschließen
+        id: simulator_ready
         timeout-minutes: 5
         run: |
           set -o pipefail
@@ -131,6 +132,7 @@ jobs:
             -enableCodeCoverage NO CODE_SIGNING_ALLOWED=NO test-without-building \
             2>&1 | tee "$RUNNER_TEMP/refresh-tests.log"
       - name: Aktionsleiste auf dem iPhone prüfen
+        if: ${{ !cancelled() && steps.simulator_ready.outcome == 'success' }}
         timeout-minutes: 7
         run: |
           set -o pipefail

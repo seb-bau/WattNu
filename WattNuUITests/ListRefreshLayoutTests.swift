@@ -29,12 +29,18 @@ final class ListRefreshLayoutTests: XCTestCase {
             let expected = mode == "commissions" ? "Auftrag Stand 2" : mode == "inspections" ? "Prüfstand 2" : "Kategorie Stand 2"
             XCTAssertTrue(app.staticTexts[initial].waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertFalse(app.buttons["Aktualisieren"].exists)
+            let requests = app.staticTexts["layout.listRequests"]
+            let initialRequestCount = try XCTUnwrap(Int(requests.value as? String ?? ""))
+            app.buttons["layout.updateServer"].tap()
+            XCTAssertFalse(app.staticTexts[expected].exists)
             let identifier = mode == "commissions" ? "commissions.list" : mode == "inspections" ? "inspections.list" : "inspection.categories"
-            let list = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+            let list = app.collectionViews[identifier]
             XCTAssertTrue(list.exists, app.debugDescription)
-            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
-                .press(forDuration: 0.1, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)))
+            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+                .press(forDuration: 0.1, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
             XCTAssertTrue(app.staticTexts[expected].waitForExistence(timeout: 10), app.debugDescription)
+            let refreshedRequestCount = try XCTUnwrap(Int(requests.value as? String ?? ""))
+            XCTAssertGreaterThan(refreshedRequestCount, initialRequestCount)
         }
     }
 }

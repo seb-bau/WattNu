@@ -39,6 +39,20 @@ struct InspectionListRefreshTests {
         }
     }
 
+    @Test func recreatingTheTestViewDoesNotResetTheServerData() async throws {
+        try await withClient { client, backend in
+            let first = try await client.fetchSafetyInspections(refresh: true)
+            #expect(first.first?.object.address == "Prüfstand 1")
+
+            _ = ListRefreshLayoutTestView()
+            _ = ListRefreshLayoutTestView()
+
+            let refreshed = try await client.fetchSafetyInspections(refresh: true)
+            #expect(refreshed.first?.object.address == "Prüfstand 2")
+            #expect(backend.inspectionRequests == 2)
+        }
+    }
+
     private func withClient(_ action: (APIClient, ListRefreshTestBackend) async throws -> Void) async throws {
         let backend = ListRefreshTestBackend.shared
         backend.reset()

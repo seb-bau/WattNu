@@ -2,16 +2,63 @@
 import SwiftUI
 
 struct ListRefreshLayoutTestView: View {
-    @StateObject private var session: SessionStore
+    @StateObject private var model = ListRefreshLayoutTestModel()
     @StateObject private var navigation = AppNavigationStore()
     @StateObject private var location = LocationStore()
+    @ObservedObject private var backend = ListRefreshTestBackend.shared
     @State private var isPrepared = false
-    private let mode: String
+
+    var body: some View {
+        Group {
+            if !isPrepared {
+                ProgressView("Testansicht wird vorbereitet …")
+            } else if model.mode == "commissions" {
+                CommissionListView()
+            } else {
+                SafetyInspectionListView()
+            }
+        }
+        .environmentObject(model.session)
+        .environmentObject(model.session.inspectionStore)
+        .environmentObject(model.session.commissionStore)
+        .environmentObject(navigation)
+        .environmentObject(location)
+        .environmentObject(PushNotificationManager.shared)
+        .safeAreaInset(edge: .bottom) {
+            let count = model.mode == "commissions" ? backend.commissionRequests : backend.inspectionRequests
+            HStack {
+                Text("Listenabfragen: \(count)")
+                    .font(.caption)
+                    .accessibilityIdentifier("layout.listRequests")
+                    .accessibilityValue("\(count)")
+                Spacer()
+                Button("Serverdaten ändern") {
+                    backend.dataRevision = 2
+                }
+                .accessibilityIdentifier("layout.updateServer")
+            }
+            .padding(8)
+            .background(.bar)
+        }
+        .task {
+            guard !isPrepared else { return }
+            UserPreferencesStore.shared.values = SavedUserPreferences()
+            UserPreferencesStore.shared.inspectionCategoriesAsFolders = model.mode == "categories"
+            isPrepared = true
+        }
+    }
+}
+
+@MainActor
+private final class ListRefreshLayoutTestModel: ObservableObject {
+    let session: SessionStore
+    let mode: String
 
     init() {
         let arguments = ProcessInfo.processInfo.arguments
         mode = arguments.contains("--categories") ? "categories" : arguments.contains("--inspections") ? "inspections" : "commissions"
         ListRefreshTestBackend.shared.reset(startsEmpty: arguments.contains("--empty-lists"))
+        ListRefreshTestBackend.shared.dataRevision = 1
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ListRefreshTestURLProtocol.self]
         let client = APIClient(baseURL: URL(string: "https://refresh-\(UUID().uuidString.lowercased()).example.invalid")!, session: URLSession(configuration: configuration))
@@ -22,40 +69,17 @@ struct ListRefreshLayoutTestView: View {
         client.accessToken = "layout-test"
         client.safetyInspectionStore = nil
         client.commissionStore = nil
-        _session = StateObject(wrappedValue: session)
-    }
-
-    var body: some View {
-        Group {
-            if !isPrepared {
-                ProgressView("Testansicht wird vorbereitet …")
-            } else if mode == "commissions" {
-                CommissionListView()
-            } else {
-                SafetyInspectionListView()
-            }
-        }
-        .environmentObject(session)
-        .environmentObject(session.inspectionStore)
-        .environmentObject(session.commissionStore)
-        .environmentObject(navigation)
-        .environmentObject(location)
-        .environmentObject(PushNotificationManager.shared)
-        .task {
-            guard !isPrepared else { return }
-            UserPreferencesStore.shared.values = SavedUserPreferences()
-            UserPreferencesStore.shared.inspectionCategoriesAsFolders = mode == "categories"
-            isPrepared = true
-        }
+        self.session = session
     }
 }
 
 @MainActor
-final class ListRefreshTestBackend {
+final class ListRefreshTestBackend: ObservableObject {
     static let shared = ListRefreshTestBackend()
-    private(set) var commissionRequests = 0
-    private(set) var inspectionRequests = 0
-    private(set) var userRequests = 0
+    @Published private(set) var commissionRequests = 0
+    @Published private(set) var inspectionRequests = 0
+    @Published private(set) var userRequests = 0
+    @Published var dataRevision: Int?
     var connectionError: URLError?
     private var startsEmpty = false
 
@@ -63,6 +87,7 @@ final class ListRefreshTestBackend {
         commissionRequests = 0
         inspectionRequests = 0
         userRequests = 0
+        dataRevision = nil
         connectionError = nil
         self.startsEmpty = startsEmpty
     }
@@ -73,19 +98,21 @@ final class ListRefreshTestBackend {
         var items: [[String: Any]] = []
         if path == "/api/commissions" {
             commissionRequests += 1
-            if !startsEmpty || commissionRequests > 1 {
-                items = [["id": 1, "title": "Auftrag Stand \(commissionRequests)", "local_status": "open", "positions": [], "assigned_user": try user(), "is_own": true, "can_edit": true, "is_actionable": true]]
+            let revision = dataRevision ?? commissionRequests
+            if !startsEmpty || revision > 1 {
+                items = [["id": 1, "title": "Auftrag Stand \(revision)", "local_status": "open", "positions": [], "assigned_user": try user(), "is_own": true, "can_edit": true, "is_actionable": true]]
             }
         } else if path == "/api/safety-inspections" {
             inspectionRequests += 1
-            if !startsEmpty || inspectionRequests > 1 {
+            let revision = dataRevision ?? inspectionRequests
+            if !startsEmpty || revision > 1 {
                 let job = try InspectionCategoryLayoutFixtures.jobs()[0]
                 var item = try JSONSerialization.jsonObject(with: JSONEncoder().encode(job)) as! [String: Any]
                 var object = item["object"] as! [String: Any]
-                object["address"] = "Prüfstand \(inspectionRequests)"
+                object["address"] = "Prüfstand \(revision)"
                 item["object"] = object
                 var template = item["template"] as! [String: Any]
-                template["category"] = ["id": 1, "name": "Kategorie Stand \(inspectionRequests)"]
+                template["category"] = ["id": 1, "name": "Kategorie Stand \(revision)"]
                 item["template"] = template
                 items = [item]
             }
