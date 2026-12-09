@@ -47,7 +47,8 @@ jobs:
           echo "SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$SIMULATOR_ID" -b 2>&1 | tee "$RUNNER_TEMP/simulator.log"
       - name: Swift-Pakete zwischenspeichern
-        timeout-minutes: 2
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/DerivedData/SourcePackages
