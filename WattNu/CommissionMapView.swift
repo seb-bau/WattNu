@@ -17,7 +17,7 @@ struct CommissionMapView: View {
     @State private var loadedSafetyInspections: [SafetyInspectionJob] = []
     @State private var fallbackCommissions: [Commission] = []
     @State private var displayMode: MapDisplayMode
-    @State private var cameraRequest = OrderMapCameraRequest(action: .overview)
+    @State private var cameraRequest = OrderMapCameraRequest(action: .overview, isAutomatic: true)
     @State private var content = OrderMapContent()
     @State private var errorMessage: String?
     @State private var mapPoints: [MapPoint]
@@ -181,12 +181,16 @@ struct CommissionMapView: View {
         .onChange(of: mapInput, initial: true) { _, input in
             content = input.content()
         }
-        .task {
+        .task(id: inspectionFilter) {
             if loadsRemoteData { locationStore.requestLocation() }
-            await loadMapPoints()
+            async let pointLoad: Void = loadMapPoints()
+            async let commissionLoad: Void = loadCommissionsIfNeeded()
+            async let inspectionLoad: Void = loadSafetyInspections()
+            _ = await (pointLoad, commissionLoad, inspectionLoad)
+            guard !Task.isCancelled else { return }
+            content = mapInput.content()
+            cameraRequest = OrderMapCameraRequest(action: .overview, isAutomatic: true)
         }
-        .task { await loadCommissionsIfNeeded() }
-        .task(id: inspectionFilter) { await loadSafetyInspections() }
         .onChange(of: inspections.revision) { _, _ in
             updateCachedSafetyInspections()
         }

@@ -5,6 +5,7 @@ struct OrderMapCameraRequest: Equatable {
     enum Action: Equatable { case overview, userLocation }
     let id = UUID()
     let action: Action
+    var isAutomatic = false
 }
 
 final class OrderMapLocationAnnotation: NSObject, MKAnnotation {
@@ -205,6 +206,7 @@ struct ClusteredOrderMapView: UIViewRepresentable {
         private var contentId: UUID?
         private var cameraRequestId: UUID?
         private var pendingCameraAction: OrderMapCameraRequest.Action?
+        private var hasUserChosenViewport = false
         private let logoCache = NSCache<NSString, UIImage>()
         private func padding(for map: MKMapView) -> UIEdgeInsets {
             let vertical = min(64, map.bounds.height * 0.2)
@@ -232,7 +234,10 @@ struct ClusteredOrderMapView: UIViewRepresentable {
             }
             if cameraRequestId != cameraRequest.id {
                 cameraRequestId = cameraRequest.id
-                pendingCameraAction = cameraRequest.action
+                if !cameraRequest.isAutomatic || !hasUserChosenViewport {
+                    pendingCameraAction = cameraRequest.action
+                }
+                if !cameraRequest.isAutomatic { hasUserChosenViewport = true }
             }
             applyCameraRequest(to: map)
         }
@@ -322,6 +327,7 @@ struct ClusteredOrderMapView: UIViewRepresentable {
 
         func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
             guard let annotation = view.annotation else { return }
+            hasUserChosenViewport = true
             mapView.deselectAnnotation(annotation, animated: false)
             if let location = annotation as? OrderMapLocationAnnotation {
                 onSelectLocations([location.location])
@@ -347,6 +353,16 @@ struct ClusteredOrderMapView: UIViewRepresentable {
             Task { @MainActor [weak self] in
                 self?.onLocationUpdate(location)
             }
+        }
+
+        func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
+            guard !hasUserChosenViewport else { return }
+            if Self.isInteracting(with: mapView) { hasUserChosenViewport = true }
+        }
+
+        private static func isInteracting(with view: UIView) -> Bool {
+            (view.gestureRecognizers ?? []).contains { $0.state == .began || $0.state == .changed }
+                || view.subviews.contains { isInteracting(with: $0) }
         }
     }
 }

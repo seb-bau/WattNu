@@ -86,6 +86,21 @@ struct OrderMapTests {
         #expect(!map.showsUserLocation)
     }
 
+    @Test func initialOverviewIncludesAllSourcesButLaterAutomaticRequestsRespectTheChosenViewport() throws {
+        let coordinator = makeCoordinator()
+        let map = ClusteredOrderMapView.makeMapView(coordinator: coordinator)
+        map.frame = CGRect(x: 0, y: 0, width: 400, height: 600)
+        coordinator.update(map, content: OrderMapContent(points: [OrderMapFixtures.point]), cameraRequest: OrderMapCameraRequest(action: .overview, isAutomatic: true), showsUserLocation: false)
+        let content = OrderMapContent(safetyInspections: [try OrderMapFixtures.job(1, latitude: 52.5)], points: [OrderMapFixtures.point])
+        coordinator.update(map, content: content, cameraRequest: OrderMapCameraRequest(action: .overview, isAutomatic: true), showsUserLocation: false)
+        #expect(map.visibleMapRect.insetBy(dx: -1, dy: -1).contains(MKMapPoint(CLLocationCoordinate2D(latitude: 52.5, longitude: 7.52))))
+        coordinator.update(map, content: content, cameraRequest: OrderMapCameraRequest(action: .overview), showsUserLocation: false)
+        map.setRegion(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 51.7, longitude: 7.6), latitudinalMeters: 3000, longitudinalMeters: 3000), animated: false)
+        let viewport = map.visibleMapRect
+        coordinator.update(map, content: content, cameraRequest: OrderMapCameraRequest(action: .overview, isAutomatic: true), showsUserLocation: false)
+        #expect(MKMapRectEqualToRect(map.visibleMapRect, viewport))
+    }
+
     @Test func changedCoordinatesRemoveTheOldPositionAndKeepLogoPointsSeparate() throws {
         let coordinator = makeCoordinator()
         let map = ClusteredOrderMapView.makeMapView(coordinator: coordinator)
