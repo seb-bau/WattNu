@@ -7,6 +7,10 @@ struct AppSettingsView: View {
     @EnvironmentObject private var pushNotifications: PushNotificationManager
     @ObservedObject private var processInfos = ProcessInfoStore.shared
     @ObservedObject private var preferences = UserPreferencesStore.shared
+    @ObservedObject private var categoryIcons = InspectionCategoryIconStore.shared
+    @State private var isReloadingCategoryIcons = false
+    @State private var categoryIconMessage: String?
+    @State private var categoryIconError: String?
     @State private var isRefreshingBackendSettings = false
     @State private var isReadAllConfirmationPresented = false
     @State private var readAllMessage: String?
@@ -127,10 +131,27 @@ struct AppSettingsView: View {
 
                 Section {
                     Toggle("„Nicht vorhanden“ direkt anzeigen", isOn: $preferences.showNotPresentInspectionAction)
+                    Toggle("Prüfkategorien als Ordner anzeigen", isOn: $preferences.inspectionCategoriesAsFolders)
+                        .accessibilityIdentifier("inspection.categoryFolders")
+                    Button {
+                        Task { await reloadCategoryIcons() }
+                    } label: {
+                        HStack {
+                            if isReloadingCategoryIcons { ProgressView() }
+                            Text("Kategorie-Symbole neu einlesen")
+                        }
+                    }
+                    .disabled(isReloadingCategoryIcons || categoryIcons.isReloading || !session.isAuthenticated)
+                    if let categoryIconMessage {
+                        Text(categoryIconMessage).font(.footnote)
+                    }
+                    if let categoryIconError {
+                        Text(categoryIconError).font(.footnote).foregroundStyle(.red)
+                    }
                 } header: {
                     Text("Prüfungen")
                 } footer: {
-                    Text("Zeigt die zusätzliche Aktion bei noch nicht bewerteten Prüfpunkten an, sofern dieses Ergebnis erlaubt ist. Die Auswahl wird für Ihren Benutzer auf diesem Gerät gespeichert.")
+                    Text("Die direkte Aktion wird bei noch nicht bewerteten Prüfpunkten angezeigt. Sperrt die Prüfvorlage dieses Ergebnis, erscheint ein Hinweis. Die Ordneransicht zeigt zuerst die Prüfkategorien und danach deren Prüfungen. Symbole werden einmalig gespeichert und nur auf Wunsch neu eingelesen. Die Auswahl gilt für Ihren Benutzer auf diesem Gerät.")
                 }
 
                 Section("Darstellung") {
@@ -244,6 +265,20 @@ struct AppSettingsView: View {
         }
     }
 
+    private func reloadCategoryIcons() async {
+        guard !isReloadingCategoryIcons else { return }
+        isReloadingCategoryIcons = true
+        categoryIconMessage = nil
+        categoryIconError = nil
+        defer { isReloadingCategoryIcons = false }
+        do {
+            try await categoryIcons.reload(apiClient: session.apiClient)
+            categoryIconMessage = "Die Kategorie-Symbole wurden neu eingelesen."
+        } catch {
+            if !error.isRequestCancellation { categoryIconError = error.localizedDescription }
+        }
+    }
+
     private func markAllProcessInfosRead() async {
         readAllMessage = nil
         readAllError = nil
@@ -308,3 +343,4 @@ struct AppSettingsView: View {
         )
     }
 }
+

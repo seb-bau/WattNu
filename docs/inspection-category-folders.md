@@ -1,0 +1,13 @@
+# Prüfkategorien mit Symbolen und Ordneransicht
+
+Zuerst das zugehörige Backend-Update mit Migration `3b7e9f1a5c62` bereitstellen. Symbole werden dort unter Prüfdetailpläne → Kategorien verwalten gepflegt. Ohne eigenes Bild verwendet WattNu ein Ordnersymbol.
+
+WattNu lädt ein Symbol beim ersten Auftreten der Kategorie einmalig und speichert es dauerhaft getrennt nach Benutzer und Backend. Auch die Antwort „kein eigenes Symbol“ wird gespeichert. Neue Kategorien werden automatisch ergänzt. Ein erneuter App-Start, Listenabruf oder die Navigation zwischen Kategorien lädt bereits gespeicherte Symbole nicht erneut. Fehlgeschlagene Abrufe können beim nächsten Auftreten wiederholt werden. Es gibt keine automatische Aktualisierung gespeicherter Symbole.
+
+Einstellungen → Prüfungen → Kategorie-Symbole neu einlesen fragt die aktuelle Kategorienliste ab und ersetzt alle erfolgreich geladenen Symbole. Bei Verbindungsfehlern bleiben vorherige Symbole erhalten; die App meldet die unvollständige Aktualisierung. Entfernte Bilder werden bei diesem Abruf wieder durch das Platzhaltersymbol ersetzt.
+
+Die Option „Prüfkategorien als Ordner anzeigen“ gilt pro Benutzer und Backend auf diesem Gerät und ist zunächst ausgeschaltet. Eingeschaltet zeigt die Hauptseite der Prüfungsliste Kategorien mit ihren Symbolen. Eine Kategorie öffnet die bestehenden Gebäude- und Prüfungszeilen in dieser Kategorie. Zuständigkeit, Status, Prüfdetailplan, Besuchsvermerke und Suche stehen innerhalb der Kategorie zur Verfügung. Beim Zurücksetzen der Filter bleibt die geöffnete Kategorie erhalten. Der zusätzliche Kategorie-Filter entfällt in diesem Modus. Beim Öffnen eines Gebäudes wird die Kategorie ebenfalls beibehalten, auch wenn dort weitere Prüfungen anderer Kategorien liegen. Prüfungen aus älteren Caches ohne Kategorie bleiben unter „Ohne Kategorie“ erreichbar.
+
+In der bisherigen Listenansicht zeigt die Kategorie-Auswahl ebenfalls die Symbole. Die Auftragsansichten werden nicht geändert.
+
+Die CI prüft die dauerhafte Speicherung einschließlich Platzhaltern, neue Kategorien, gleichzeitige Abrufe, manuelles Neuladen, Verbindungsfehler, Benutzer- und Backendwechsel sowie den Kategoriebezug von Gebäuderouten. UI-Tests durchlaufen die echte Prüfungsliste mit lokalen Testdaten, prüfen den Wechsel der Ansicht und die Filter sowie die Erklärung gesperrter direkter Prüfaktionen. Die Testansichten sind nur in Debug-Builds über explizite Testargumente erreichbar.

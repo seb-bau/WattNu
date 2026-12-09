@@ -2144,6 +2144,13 @@ struct SafetyInspectionCategory: Codable, Hashable, Identifiable {
     let name: String
 }
 
+extension SafetyInspectionJob {
+    func matchesInspectionCategory(_ categoryId: Int?) -> Bool {
+        guard let categoryId else { return true }
+        return categoryId == 0 ? template.category == nil : template.category?.id == categoryId
+    }
+}
+
 struct SafetyInspectionDepartmentSummary: Codable, Hashable {
     let id: Int
     let erpId: Int
@@ -2544,3 +2551,4 @@ struct PlaygroundInspectionSupplement: Codable, Hashable, Identifiable {
         case dueTo = "due_to"
     }
 }
+

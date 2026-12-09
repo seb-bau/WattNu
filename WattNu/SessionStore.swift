@@ -541,6 +541,7 @@ final class SessionStore: ObservableObject {
     
     private func configureInspectionStorage() {
         UserPreferencesStore.shared.activate(baseURL: apiClient.baseURL, userId: user?.id)
+        InspectionCategoryIconStore.shared.bind(baseURL: apiClient.baseURL, userId: user?.id)
         apiClient.safetyInspectionStore = inspectionStore
         apiClient.commissionStore = commissionStore
         do {
@@ -579,3 +580,4 @@ final class SessionStore: ObservableObject {
         static let storedUser = "storedUser"
     }
 }
+

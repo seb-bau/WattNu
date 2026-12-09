@@ -554,15 +554,10 @@ struct SafetyInspectionDetailView: View {
                         }
                         .tint(.red)
 
-                        if preferences.showNotPresentInspectionAction && result.allowNotPresent {
-                            Button {
+                        if preferences.showNotPresentInspectionAction {
+                            InspectionNotPresentActionView(resultId: result.id, isAllowed: result.allowNotPresent) {
                                 openEditor(result, state: SafetyInspectionResultChoice.notPresent.rawValue)
-                            } label: {
-                                Text(SafetyInspectionResultChoice.notPresent.label)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
                             }
-                            .accessibilityIdentifier("inspection.notPresent.\(result.id)")
                         }
 
                         Button {
@@ -1569,4 +1564,5 @@ enum SafetyInspectionResultChoice: String, CaseIterable, Identifiable {
         }
     }
 }
+
 

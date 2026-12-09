@@ -518,6 +518,18 @@ final class APIClient {
         return response.items.filter { $0.coordinate != nil }
     }
 
+    func fetchInspectionCategories() async throws -> [SafetyInspectionCategory] {
+        try requireToken()
+        let response: ListResponse<SafetyInspectionCategory> = try await request(path: "/api/safety-inspections/categories")
+        return response.items
+    }
+
+    func downloadInspectionCategoryIcon(categoryId: Int) async throws -> Data {
+        try requireToken()
+        guard categoryId > 0 else { throw APIError.invalidResponse }
+        return try await performRaw(path: "/api/safety-inspections/categories/\(categoryId)/icon", method: "GET", contentType: nil, accept: "image/png", bodyData: nil)
+    }
+
     func downloadMapPointLogo(path: String) async throws -> Data {
         try requireToken()
         guard path.hasPrefix("/api/map-points/") else { throw APIError.invalidResponse }
@@ -1780,4 +1792,5 @@ extension APIClient {
 private struct InspectionOfflineIDs: Encodable {
     let ids: [Int]
 }
+
 
