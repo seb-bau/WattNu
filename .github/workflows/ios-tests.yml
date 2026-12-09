@@ -30,7 +30,7 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
           xcodebuild -version
       - name: Simulator einrichten
-        timeout-minutes: 3
+        timeout-minutes: 5
         run: |
           set -o pipefail
           xcrun simctl list devices available --json > "$RUNNER_TEMP/devices.json"
@@ -72,6 +72,18 @@ jobs:
             -only-testing:WattNuTests -parallel-testing-enabled NO \
             -enableCodeCoverage NO CODE_SIGNING_ALLOWED=NO test-without-building \
             2>&1 | tee "$RUNNER_TEMP/unit-tests.log"
+      - name: Kategorieansicht und direkte Prüfaktion prüfen
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          xcodebuild -project WattNu.xcodeproj -scheme WattNu \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -destination-timeout 60 -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -resultBundlePath "$RUNNER_TEMP/CategoryTests.xcresult" \
+            -only-testing:WattNuUITests/InspectionCategoryLayoutTests -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 120 \
+            -enableCodeCoverage NO CODE_SIGNING_ALLOWED=NO test-without-building \
+            2>&1 | tee "$RUNNER_TEMP/category-tests.log"
       - name: Layout und Bedienung prüfen
         if: github.event_name != 'pull_request'
         timeout-minutes: 5
@@ -149,3 +161,4 @@ jobs:
             ${{ runner.temp }}/devices.json
           if-no-files-found: ignore
           retention-days: 7
+

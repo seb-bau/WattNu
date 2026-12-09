@@ -1,5 +1,4 @@
 import SwiftUI
-import SwiftUI
 import CoreLocation
 
 struct SafetyInspectionListView: View {
@@ -9,6 +8,20 @@ struct SafetyInspectionListView: View {
     @EnvironmentObject private var locationStore: LocationStore
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var preferences = UserPreferencesStore.shared
+    @ObservedObject private var categoryIcons = InspectionCategoryIconStore.shared
+
+    let category: SafetyInspectionCategory?
+    private let loadsRemoteData: Bool
+
+    init(category: SafetyInspectionCategory? = nil, initialJobs: [SafetyInspectionJob] = [], loadsRemoteData: Bool = true) {
+        self.category = category
+        self.loadsRemoteData = loadsRemoteData
+        _jobs = State(initialValue: initialJobs)
+    }
+
+    private var isCategoryOverview: Bool {
+        preferences.inspectionCategoriesAsFolders && category == nil
+    }
 
     @State private var jobs: [SafetyInspectionJob] = []
     @State private var inspectionUsers: [AppUser] = []
@@ -21,7 +34,12 @@ struct SafetyInspectionListView: View {
     @State private var loadRevision = 0
     @State private var errorMessage: String?
     private var toolbarActions: [ToolbarAction] {
-        [
+        if isCategoryOverview {
+            return [ToolbarAction(id: "reload", title: "Aktualisieren", systemImage: "arrow.clockwise") {
+                Task { await loadInitialData() }
+            }]
+        }
+        return [
             ToolbarAction(id: "filter", title: "Filter anzeigen", systemImage: "line.3.horizontal.decrease.circle") {
                 isFilterPresented = true
             },
@@ -42,17 +60,24 @@ struct SafetyInspectionListView: View {
         InspectionVisitFilter(rawValue: preferences.values.inspectionVisit) ?? .all
     }
     
-    private var selectedTemplateId: Int? { preferences.values.inspectionTemplateId }
-    private var selectedCategoryId: Int? { preferences.values.inspectionCategoryId }
+    private var selectedTemplateId: Int? {
+        guard let id = preferences.values.inspectionTemplateId else { return nil }
+        return !preferences.inspectionCategoriesAsFolders || availableTemplates.contains { $0.id == id } ? id : nil
+    }
+    private var selectedCategoryId: Int? {
+        preferences.inspectionCategoriesAsFolders ? category?.id : preferences.values.inspectionCategoryId
+    }
 
     private var availableCategories: [SafetyInspectionCategory] {
-        Dictionary(grouping: jobs.compactMap(\.template.category), by: \.id)
+        let fallback = jobs.contains { $0.template.category == nil }
+            ? [SafetyInspectionCategory(id: 0, name: "Ohne Kategorie")] : []
+        return Dictionary(grouping: jobs.compactMap(\.template.category) + categoryIcons.categories + fallback, by: \.id)
             .compactMap { $0.value.first }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private var availableTemplates: [SafetyInspectionTemplateSummary] {
-        Dictionary(grouping: jobs, by: \.template.id)
+        Dictionary(grouping: jobs.filter { !preferences.inspectionCategoriesAsFolders || $0.matchesInspectionCategory(selectedCategoryId) }, by: \.template.id)
             .compactMap { $0.value.first?.template }
             .sorted { left, right in
                 let comparison = left.name.localizedStandardCompare(right.name)
@@ -150,6 +175,8 @@ struct SafetyInspectionListView: View {
 
     private var filteredJobs: [SafetyInspectionJob] {
         let today = Formatters.apiDateText(Date())
+        let categoryId = selectedCategoryId
+        let templateId = selectedTemplateId
         let searchText = navigation.safetyInspectionSearchText
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -166,8 +193,8 @@ struct SafetyInspectionListView: View {
             }
 
             return matchesOwner
-                && (selectedCategoryId == nil || job.template.category?.id == selectedCategoryId)
-                && (selectedTemplateId == nil || job.template.id == selectedTemplateId)
+                && job.matchesInspectionCategory(categoryId)
+                && (templateId == nil || job.template.id == templateId)
                 && statusFilter.matches(job)
                 && visitFilter.matches(job, today: today)
                 && (searchText.isEmpty || job.matchesSearch(searchText))
@@ -246,20 +273,23 @@ struct SafetyInspectionListView: View {
                             }
                         }
 
-                        Picker("Kategorie", selection: $preferences.values.inspectionCategoryId) {
-                            Text("Alle Kategorien").tag(Int?.none)
-                            ForEach(availableCategories) { category in
-                                Text(category.name).tag(Optional(category.id))
+                        if !preferences.inspectionCategoriesAsFolders {
+                            Picker("Kategorie", selection: $preferences.values.inspectionCategoryId) {
+                                Label("Alle Kategorien", systemImage: "folder").tag(Int?.none)
+                                ForEach(availableCategories) { category in
+                                    InspectionCategoryLabel(category: category).tag(Optional(category.id))
+                                }
+                                if let selectedCategoryId,
+                                   !availableCategories.contains(where: { $0.id == selectedCategoryId }) {
+                                    Text("Kategorie \(selectedCategoryId)").tag(Optional(selectedCategoryId))
+                                }
                             }
-                            if let selectedCategoryId,
-                               !availableCategories.contains(where: { $0.id == selectedCategoryId }) {
-                                Text("Kategorie \(selectedCategoryId)").tag(Optional(selectedCategoryId))
-                            }
+                            .accessibilityIdentifier("inspection.categoryFilter")
                         }
 
                         Picker(
                             "Prüfdetailplan",
-                            selection: $preferences.values.inspectionTemplateId
+                            selection: Binding(get: { selectedTemplateId }, set: { preferences.values.inspectionTemplateId = $0 })
                         ) {
                             Text("Alle Prüfdetailpläne")
                                 .tag(Int?.none)
@@ -314,16 +344,60 @@ struct SafetyInspectionListView: View {
         }
 
     var body: some View {
-        let buildings = visibleBuildings
+        Group {
+            if category == nil {
+                NavigationStack(path: $navigation.safetyInspectionPath) {
+                    screen
+                        .navigationDestination(for: SafetyInspectionCategory.self) { category in
+                            SafetyInspectionListView(category: category, initialJobs: loadsRemoteData ? [] : jobs, loadsRemoteData: loadsRemoteData)
+                        }
+                        .navigationDestination(for: InspectionBuildingRoute.self) { route in
+                            InspectionBuildingView(route: route)
+                        }
+                        .navigationDestination(for: SafetyInspectionJob.self) { job in
+                            SafetyInspectionDetailView(jobId: job.id)
+                        }
+                        .navigationDestination(for: Int.self) { jobId in
+                            SafetyInspectionDetailView(jobId: jobId)
+                        }
+                }
+            } else {
+                screen
+            }
+        }
+        .onChange(of: preferences.inspectionCategoriesAsFolders) { _, _ in
+            if category == nil { navigation.safetyInspectionPath = NavigationPath() }
+        }
+    }
+
+    private var categoryOverview: some View {
+        List {
+            ForEach(availableCategories) { category in
+                NavigationLink(value: category) {
+                    InspectionCategoryLabel(category: category)
+                        .padding(.vertical, 6)
+                }
+                .accessibilityIdentifier("inspection.category.\(category.id)")
+            }
+        }
+        .overlay {
+            if availableCategories.isEmpty {
+                ContentUnavailableView("Keine Prüfkategorien", systemImage: "folder", description: Text("Es sind noch keine Kategorien verfügbar. Bitte die Prüfungen aktualisieren."))
+            }
+        }
+        .refreshable { await loadInitialData() }
+        .accessibilityIdentifier("inspection.categories")
+    }
+
+    private var screen: some View {
+        let buildings = isCategoryOverview ? [] : visibleBuildings
         let jobCount = buildings.reduce(0) { $0 + $1.jobs.count }
-        NavigationStack(path: $navigation.safetyInspectionPath) {
-            VStack(spacing: 0) {
-                filterHeader(
-                    buildingCount: buildings.count,
-                    jobCount: jobCount
-                )
+        return VStack(spacing: 0) {
+                if !isCategoryOverview {
+                    filterHeader(buildingCount: buildings.count, jobCount: jobCount)
+                }
                 
-                if isSearchExpanded {
+                if !isCategoryOverview && isSearchExpanded {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
                             .foregroundStyle(.secondary)
@@ -354,7 +428,9 @@ struct SafetyInspectionListView: View {
                 }
 
                 Group {
-                    if (isLoading || isLoadingUsers) && buildings.isEmpty {
+                    if isCategoryOverview {
+                        categoryOverview
+                    } else if (isLoading || isLoadingUsers) && buildings.isEmpty {
                         ProgressView("Prüfaufträge werden geladen …")
                             .frame(
                                 maxWidth: .infinity,
@@ -380,7 +456,8 @@ struct SafetyInspectionListView: View {
                                         scope: ownerFilter.scope.rawValue,
                                         userId: ownerFilter.userId,
                                         initialStatus: statusFilter.rawValue,
-                                        templateId: selectedTemplateId
+                                        templateId: selectedTemplateId,
+                                        categoryId: selectedCategoryId
                                     )) {
                                         VStack(alignment: .leading, spacing: 6) {
                                             Text(building.title)
@@ -409,7 +486,7 @@ struct SafetyInspectionListView: View {
                     }
                 }
             }
-            .navigationTitle("Prüfungen")
+            .navigationTitle(category?.name ?? "Prüfungen")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $isFilterPresented) {
                 filterSheet
@@ -422,17 +499,13 @@ struct SafetyInspectionListView: View {
             .navigationDestination(isPresented: $isMapPresented) {
                 CommissionMapView(initialDisplayMode: .safetyInspections)
             }
-            .navigationDestination(for: InspectionBuildingRoute.self) { route in
-                InspectionBuildingView(route: route)
-            }
-            .navigationDestination(for: SafetyInspectionJob.self) { job in
-                SafetyInspectionDetailView(jobId: job.id)
-            }
-            .navigationDestination(for: Int.self) { jobId in
-                SafetyInspectionDetailView(jobId: jobId)
-            }
             .task {
                 await loadInitialData()
+            }
+            .task(id: availableCategories) {
+                if loadsRemoteData {
+                    await categoryIcons.prepare(categories: availableCategories, apiClient: session.apiClient)
+                }
             }
             .onChange(of: ownerFilter) { _, _ in
                 Task {
@@ -481,12 +554,11 @@ struct SafetyInspectionListView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
-        }
     }
 
     @MainActor
     private func loadInitialData() async {
-        guard !Task.isCancelled else { return }
+        guard loadsRemoteData, !Task.isCancelled else { return }
 
         locationStore.requestLocation()
 
@@ -494,11 +566,14 @@ struct SafetyInspectionListView: View {
         async let jobLoad: Void = loadJobs()
 
         _ = await (userLoad, jobLoad)
+        if category == nil {
+            try? await categoryIcons.loadCatalog(apiClient: session.apiClient)
+        }
     }
 
     @MainActor
     private func loadInspectionUsers() async {
-        guard !Task.isCancelled else { return }
+        guard loadsRemoteData, !Task.isCancelled else { return }
 
         usersLoadRevision += 1
         let requestedRevision = usersLoadRevision
@@ -540,7 +615,7 @@ struct SafetyInspectionListView: View {
 
     @MainActor
     private func loadJobs() async {
-        guard !Task.isCancelled else { return }
+        guard loadsRemoteData, !Task.isCancelled else { return }
 
         loadRevision += 1
         let requestedRevision = loadRevision
@@ -694,3 +769,4 @@ extension SafetyInspectionJob {
         return terms.allSatisfy { text.contains(String($0)) }
     }
 }
+

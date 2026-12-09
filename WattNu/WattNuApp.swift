@@ -16,7 +16,11 @@ struct DatLaeuftApp: App {
     var body: some Scene {
         WindowGroup {
 #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--layout-tests") {
+            if ProcessInfo.processInfo.arguments.contains("--inspection-category-tests") {
+                InspectionCategoryLayoutTestView()
+            } else if ProcessInfo.processInfo.arguments.contains("--inspection-action-tests") {
+                InspectionNotPresentLayoutTestView()
+            } else if ProcessInfo.processInfo.arguments.contains("--layout-tests") {
                 MobileLayoutTestView()
             } else if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
                 Color.clear
@@ -125,3 +129,4 @@ struct DatLaeuftApp: App {
         )
     }
 }
+

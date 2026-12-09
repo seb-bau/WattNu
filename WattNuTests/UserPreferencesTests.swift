@@ -30,12 +30,14 @@ struct UserPreferencesTests {
         store.values.lastCraftActivityId = 7
         store.values.lastFreeTimeTaskId = 70
         store.showNotPresentInspectionAction = true
+        store.inspectionCategoriesAsFolders = true
 
         let reopened = UserPreferencesStore(defaults: defaults)
         reopened.activate(baseURL: url, userId: 1)
 
         #expect(reopened.values == store.values)
         #expect(reopened.showNotPresentInspectionAction)
+        #expect(reopened.inspectionCategoriesAsFolders)
         #expect(reopened.commissionOwnerFilter == .user(42))
         #expect(reopened.commissionSortMode == .newestFirst)
         #expect(reopened.relatedCommissionVisibility == .all)
@@ -125,6 +127,7 @@ struct UserPreferencesTests {
         var payload = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         payload.removeValue(forKey: "relatedCommissions")
         payload.removeValue(forKey: "showNotPresentInspectionAction")
+        payload.removeValue(forKey: "inspectionCategoriesAsFolders")
         let restored = try JSONDecoder().decode(SavedUserPreferences.self, from: JSONSerialization.data(withJSONObject: payload))
         let store = UserPreferencesStore()
         store.values = restored
@@ -132,5 +135,7 @@ struct UserPreferencesTests {
         #expect(store.values.lastCraftActivityId == 7)
         #expect(store.relatedCommissionVisibility == .mine)
         #expect(!store.showNotPresentInspectionAction)
+        #expect(!store.inspectionCategoriesAsFolders)
     }
 }
+

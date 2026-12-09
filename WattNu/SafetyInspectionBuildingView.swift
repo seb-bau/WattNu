@@ -30,6 +30,7 @@ struct InspectionBuildingRoute: Hashable {
     let userId: Int?
     let initialStatus: String
     var templateId: Int? = nil
+    var categoryId: Int? = nil
 }
 
 struct InspectionBuildingGroup: Identifiable {
@@ -99,7 +100,8 @@ struct InspectionBuildingGroup: Identifiable {
         scope: String,
         userId: Int?,
         initialStatus: String,
-        templateId: Int? = nil
+        templateId: Int? = nil,
+        categoryId: Int? = nil
     ) -> InspectionBuildingRoute {
         InspectionBuildingRoute(
             id: id,
@@ -109,7 +111,8 @@ struct InspectionBuildingGroup: Identifiable {
             scope: scope,
             userId: userId,
             initialStatus: initialStatus,
-            templateId: templateId
+            templateId: templateId,
+            categoryId: categoryId
         )
     }
 }
@@ -410,6 +413,7 @@ struct InspectionBuildingView: View {
                     $0.inspectionBuildingId == route.id
                         && matchesOwner($0)
                         && (route.templateId == nil || $0.template.id == route.templateId)
+                        && $0.matchesInspectionCategory(route.categoryId)
                 }
 
             if !newJobs.isEmpty {
@@ -527,4 +531,5 @@ struct InspectionBuildingView: View {
     }
 
 }
+
 

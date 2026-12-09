@@ -37,6 +37,7 @@ struct SavedUserPreferences: Codable, Equatable {
     var lastCraftActivityId: Int?
     var lastFreeTimeTaskId: Int?
     var showNotPresentInspectionAction: Bool?
+    var inspectionCategoriesAsFolders: Bool?
 }
 
 @MainActor
@@ -98,6 +99,11 @@ final class UserPreferencesStore: ObservableObject {
         set { values.showNotPresentInspectionAction = newValue }
     }
 
+    var inspectionCategoriesAsFolders: Bool {
+        get { values.inspectionCategoriesAsFolders ?? false }
+        set { values.inspectionCategoriesAsFolders = newValue }
+    }
+
     var inspectionOwnerFilter: CommissionOwnerFilter {
         get { CommissionOwnerFilter(savedValue: values.inspectionOwner) }
         set { values.inspectionOwner = newValue.savedValue }
@@ -136,3 +142,4 @@ extension CommissionOwnerFilter {
         }
     }
 }
+
