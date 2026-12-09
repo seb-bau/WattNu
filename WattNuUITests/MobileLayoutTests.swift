@@ -58,7 +58,7 @@ final class MobileLayoutTests: XCTestCase {
         defer { XCUIDevice.shared.orientation = .portrait }
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
             XCUIDevice.shared.orientation = orientation
-            openAction("search", in: app)
+            openAction("search", title: "Suche anzeigen", in: app)
             XCTAssertTrue(app.staticTexts["Suche geöffnet"].waitForExistence(timeout: 5))
             let sort = app.buttons["commissions.sort"]
             sort.tap()
@@ -84,13 +84,14 @@ final class MobileLayoutTests: XCTestCase {
             }
             XCTAssertGreaterThan(visible.count, 0, app.debugDescription)
             XCTAssertLessThan(visible.count, 20, app.debugDescription)
-            openAction("extra.16", in: app)
+            openAction("extra.16", title: "Zusatzaktion 16", in: app)
             XCTAssertTrue(app.staticTexts["Zusatzaktion 16 geöffnet"].waitForExistence(timeout: 5))
         }
     }
 
     @MainActor
-    private func openAction(_ identifier: String, in app: XCUIApplication) {
+    private func openAction(_ identifier: String, title: String, in app: XCUIApplication) {
+        XCTAssertTrue(app.staticTexts["layout.message"].waitForExistence(timeout: 10))
         let button = app.buttons["layout.actions.\(identifier)"]
         if !button.exists || !button.isHittable {
             let overflow = app.navigationBars.buttons.allElementsBoundByIndex.first {
@@ -99,16 +100,17 @@ final class MobileLayoutTests: XCTestCase {
             XCTAssertNotNil(overflow, app.debugDescription)
             overflow?.tap()
         }
-        scrollTo(button, in: app)
-        XCTAssertTrue(button.isHittable, app.debugDescription)
-        button.tap()
+        let action = button.exists ? button : app.buttons[title]
+        scrollTo(action, in: app)
+        XCTAssertTrue(action.isHittable, app.debugDescription)
+        action.tap()
     }
 
     @MainActor
     private func scrollTo(_ button: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<5 {
             if button.exists && button.isHittable { return }
-            let lists = app.collectionViews.allElementsBoundByIndex + app.tables.allElementsBoundByIndex
+            let lists = app.collectionViews.allElementsBoundByIndex + app.tables.allElementsBoundByIndex + app.scrollViews.allElementsBoundByIndex
             guard let list = lists.last else { return }
             list.swipeUp()
         }
