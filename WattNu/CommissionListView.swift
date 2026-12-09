@@ -38,10 +38,7 @@ struct CommissionListView: View {
                     }
                 }
             },
-            ToolbarAction(id: "map", title: "Karte anzeigen", systemImage: "map") { isMapPresented = true },
-            ToolbarAction(id: "reload", title: "Aktualisieren", systemImage: "arrow.clockwise") {
-                Task { await loadInitialData() }
-            }
+            ToolbarAction(id: "map", title: "Karte anzeigen", systemImage: "map") { isMapPresented = true }
         ]
     }
 
@@ -96,144 +93,9 @@ struct CommissionListView: View {
     var body: some View {
         let items = sortedCommissions
         NavigationStack(path: $navigation.commissionPath) {
-            VStack(spacing: 0) {
-                if pushNotifications.isDenied {
-                    HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: "bell.slash.fill")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Mitteilungen sind deaktiviert")
-                                .font(.headline)
-
-                            Text("Neue oder geänderte Aufträge können nicht als Push-Mitteilung angezeigt werden.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        Button("Einstellungen") {
-                            pushNotifications.openSystemSettings()
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                    .padding()
-                    .background(.thinMaterial)
-                }
-                CommissionFilterBarView(
-                    ownerFilter: $preferences.commissionOwnerFilter,
-                    statusFilter: $preferences.commissionStatusFilter,
-                    sortMode: $preferences.commissionSortMode,
-                    users: commissionUsers,
-                    currentUserId: session.user?.id,
-                    resultCount: items.count
-                )
-
-                if isSearchVisible || !searchText.isEmpty {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(.secondary)
-
-                        TextField(
-                            "Aufträge durchsuchen",
-                            text: $preferences.values.commissionSearch
-                        )
-
-                        if !searchText.isEmpty {
-                            Button {
-                                preferences.values.commissionSearch = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 36)
-                    .background(Color(.secondarySystemGroupedBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .padding(.horizontal)
-                    .padding(.top, 8)
-                    .padding(.bottom, 10)
-                    .background(Color(.systemGroupedBackground))
-                }
-
-                Group {
-                    if (!hasLoadedCommissions || (isLoadingCommissions && commissions.isEmpty)) && errorMessage == nil {
-                        ProgressView("Aufträge werden geladen …")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else if items.isEmpty {
-                        ContentUnavailableView("Keine Aufträge", systemImage: "tray", description: Text("Es sind aktuell keine passenden Aufträge vorhanden."))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        List(items) { commission in
-                            Button {
-                                navigation.commissionPath.append(
-                                    commission.id
-                                )
-                            } label: {
-                                VStack(
-                                    alignment: .leading,
-                                    spacing: 5
-                                ) {
-                                    CommissionRowView(
-                                        commission: commission
-                                    )
-
-                                    let unreadCount =
-                                        processInfos.unreadCount(
-                                            commissionId:
-                                                commission.id
-                                        )
-
-                                    if unreadCount > 0 {
-                                        Label(
-                                            "\(unreadCount) ungelesene Infos",
-                                            systemImage:
-                                                "text.bubble.fill"
-                                        )
-                                        .font(
-                                            .caption.weight(
-                                                .semibold
-                                            )
-                                        )
-                                        .foregroundStyle(.red)
-                                    }
-                                }
-                                .frame(
-                                    maxWidth: .infinity,
-                                    alignment: .leading
-                                )
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(
-                                EdgeInsets(
-                                    top: 7,
-                                    leading: 16,
-                                    bottom: 7,
-                                    trailing: 16
-                                )
-                            )
-                            .listRowBackground(Color.clear)
-                        }
-                        .listStyle(.plain)
-                        .scrollContentBackground(.hidden)
-                        .background(Color(.systemGroupedBackground))
-                        .refreshable {
-                            await loadInitialData()
-                        }
-                    }
-                }
-            }
+            screenContent(items)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    ToolbarActionsMenu(title: "Auftragsaktionen", identifier: "commissions.actions", actions: toolbarActions)
-                }
+                ToolbarActions(identifier: "commissions.actions", actions: toolbarActions)
             }
             .navigationDestination(isPresented: $isMapPresented) {
                 CommissionMapView(commissions: items)
@@ -313,8 +175,163 @@ struct CommissionListView: View {
         }
     }
 
-    private func loadInitialData() async {
-        await loadCommissionUsers()
+    private func screenContent(_ items: [Commission]) -> some View {
+        VStack(spacing: 0) {
+            if pushNotifications.isDenied {
+                pushDeniedBanner
+            }
+            CommissionFilterBarView(
+                ownerFilter: $preferences.commissionOwnerFilter,
+                statusFilter: $preferences.commissionStatusFilter,
+                sortMode: $preferences.commissionSortMode,
+                users: commissionUsers,
+                currentUserId: session.user?.id,
+                resultCount: items.count
+            )
+
+            if isSearchVisible || !searchText.isEmpty {
+                searchField
+            }
+
+            commissionList(items)
+        }
+    }
+
+    private var pushDeniedBanner: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "bell.slash.fill")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Mitteilungen sind deaktiviert")
+                    .font(.headline)
+
+                Text("Neue oder geänderte Aufträge können nicht als Push-Mitteilung angezeigt werden.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 8)
+
+            Button("Einstellungen") {
+                pushNotifications.openSystemSettings()
+            }
+            .buttonStyle(.bordered)
+        }
+        .padding()
+        .background(.thinMaterial)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+
+            TextField(
+                "Aufträge durchsuchen",
+                text: $preferences.values.commissionSearch
+            )
+
+            if !searchText.isEmpty {
+                Button {
+                    preferences.values.commissionSearch = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 36)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+        .background(Color(.systemGroupedBackground))
+    }
+
+    private func commissionList(_ items: [Commission]) -> some View {
+        List(items) { commission in
+            commissionRow(commission)
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Color(.systemGroupedBackground))
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .overlay {
+            Group {
+                if (!hasLoadedCommissions || (isLoadingCommissions && commissions.isEmpty)) && errorMessage == nil {
+                    ProgressView("Aufträge werden geladen …")
+                } else if items.isEmpty {
+                    ContentUnavailableView("Keine Aufträge", systemImage: "tray", description: Text("Es sind aktuell keine passenden Aufträge vorhanden."))
+                }
+            }
+            .allowsHitTesting(false)
+        }
+        .refreshable {
+            await loadInitialData(refresh: true)
+        }
+        .accessibilityIdentifier("commissions.list")
+    }
+
+    private func commissionRow(_ commission: Commission) -> some View {
+        Button {
+            navigation.commissionPath.append(
+                commission.id
+            )
+        } label: {
+            VStack(
+                alignment: .leading,
+                spacing: 5
+            ) {
+                CommissionRowView(
+                    commission: commission
+                )
+
+                let unreadCount =
+                    processInfos.unreadCount(
+                        commissionId:
+                            commission.id
+                    )
+
+                if unreadCount > 0 {
+                    Label(
+                        "\(unreadCount) ungelesene Infos",
+                        systemImage:
+                            "text.bubble.fill"
+                    )
+                    .font(
+                        .caption.weight(
+                            .semibold
+                        )
+                    )
+                    .foregroundStyle(.red)
+                }
+            }
+            .frame(
+                maxWidth: .infinity,
+                alignment: .leading
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowSeparator(.hidden)
+        .listRowInsets(
+            EdgeInsets(
+                top: 7,
+                leading: 16,
+                bottom: 7,
+                trailing: 16
+            )
+        )
+        .listRowBackground(Color.clear)
+    }
+
+    private func loadInitialData(refresh: Bool = false) async {
+        await loadCommissionUsers(refresh: refresh)
 
         guard !Task.isCancelled else {
             return
@@ -323,14 +340,14 @@ struct CommissionListView: View {
         await loadCommissions()
     }
 
-    private func loadCommissionUsers() async {
+    private func loadCommissionUsers(refresh: Bool = false) async {
         guard !Task.isCancelled else {
             return
         }
 
         do {
             let users = try await session.apiClient
-                .fetchCommissionUsers()
+                .fetchCommissionUsers(refresh: refresh)
 
             commissionUsers = users
 

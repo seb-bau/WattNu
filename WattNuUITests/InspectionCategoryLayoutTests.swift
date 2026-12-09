@@ -25,8 +25,7 @@ final class InspectionCategoryLayoutTests: XCTestCase {
         app.buttons["Fertig"].tap()
         XCTAssertTrue(app.staticTexts["Spielplatzweg 1"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Pumpenweg 2"].exists)
-        app.buttons["inspections.actions"].tap()
-        let map = app.buttons["Karte anzeigen"]
+        let map = app.buttons["inspections.actions.map"]
         XCTAssertTrue(map.waitForExistence(timeout: 5))
         map.tap()
         XCTAssertTrue(app.staticTexts["Prüfungen: 1"].waitForExistence(timeout: 10), app.debugDescription)
@@ -72,8 +71,7 @@ final class InspectionCategoryLayoutTests: XCTestCase {
 
     @MainActor
     private func openFilters(in app: XCUIApplication) {
-        app.buttons["inspections.actions"].tap()
-        let filter = app.buttons["Filter anzeigen"]
+        let filter = app.buttons["inspections.actions.filter"]
         XCTAssertTrue(filter.waitForExistence(timeout: 5))
         filter.tap()
         XCTAssertTrue(app.buttons["Fertig"].waitForExistence(timeout: 5))

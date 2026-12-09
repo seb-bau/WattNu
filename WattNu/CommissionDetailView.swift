@@ -178,9 +178,7 @@ struct CommissionDetailView: View {
         .navigationTitle(commission?.displayNumber ?? "Auftrag")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                ToolbarActionsMenu(title: "Auftragsaktionen", identifier: "commission.actions", actions: toolbarActions)
-            }
+            ToolbarActions(identifier: "commission.actions", actions: toolbarActions)
         }
         .refreshForCommissionChanges { await loadCommission(refresh: false) }
         .refreshOnActivation(id: CommissionDetailRefreshID(commissionId: commissionId, section: selectedSection)) {

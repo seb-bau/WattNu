@@ -16,7 +16,7 @@ struct MobileLayoutTestView: View {
     }
 
     private var actions: [ToolbarAction] {
-        [
+        let primaryActions = [
             ToolbarAction(id: "create", title: "Auftrag erfassen", systemImage: "plus") {
                 activeForm = .create
             },
@@ -24,9 +24,14 @@ struct MobileLayoutTestView: View {
                 activeForm = .filter
             },
             ToolbarAction(id: "search", title: "Suche anzeigen", systemImage: "magnifyingglass") { actionMessage = "Suche geöffnet" },
-            ToolbarAction(id: "map", title: "Karte anzeigen", systemImage: "map") { isMapPresented = true },
-            ToolbarAction(id: "reload", title: "Aktualisieren", systemImage: "arrow.clockwise") { actionMessage = "Aktualisiert" }
+            ToolbarAction(id: "map", title: "Karte anzeigen", systemImage: "map") { isMapPresented = true }
         ]
+        guard ProcessInfo.processInfo.arguments.contains("--overflow-actions") else { return primaryActions }
+        return primaryActions + (1...16).map { index in
+            ToolbarAction(id: "extra.\(index)", title: "Zusatzaktion \(index)", systemImage: "star") {
+                actionMessage = "Zusatzaktion \(index) geöffnet"
+            }
+        }
     }
 
     var body: some View {
@@ -52,9 +57,7 @@ struct MobileLayoutTestView: View {
             .navigationTitle("Aufträge und Prüfungen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    ToolbarActionsMenu(title: "Auftragsaktionen", identifier: "layout.actions", actions: actions)
-                }
+                ToolbarActions(identifier: "layout.actions", actions: actions)
             }
             .navigationDestination(isPresented: $isMapPresented) {
                 Text("Karte geöffnet").navigationTitle("Karte")
