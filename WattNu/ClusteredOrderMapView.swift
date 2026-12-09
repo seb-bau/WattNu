@@ -8,7 +8,7 @@ struct OrderMapCameraRequest: Equatable {
 }
 
 final class OrderMapLocationAnnotation: NSObject, MKAnnotation {
-    let coordinate: CLLocationCoordinate2D
+    @objc dynamic var coordinate: CLLocationCoordinate2D
     private(set) var location: OrderMapLocation
     @objc dynamic var title: String?
     @objc dynamic var subtitle: String?
@@ -29,7 +29,7 @@ final class OrderMapLocationAnnotation: NSObject, MKAnnotation {
 }
 
 final class OrderMapPointAnnotation: NSObject, MKAnnotation {
-    let coordinate: CLLocationCoordinate2D
+    @objc dynamic var coordinate: CLLocationCoordinate2D
     let point: MapPoint
     var title: String? { point.title }
 
@@ -64,7 +64,11 @@ final class OrderMapMarkerView: MKMarkerAnnotationView {
         glyphText = counts.total > 1 ? String(counts.total) : nil
         glyphImage = counts.total > 1 ? nil : UIImage(systemName: counts.inspections > 0 ? "checklist" : "wrench.and.screwdriver.fill")
         isAccessibilityElement = true
-        accessibilityLabel = counts.summary
+        if !isCluster, let location = locations.first, location.title != counts.summary {
+            accessibilityLabel = "\(location.title). \(counts.summary)"
+        } else {
+            accessibilityLabel = counts.summary
+        }
         accessibilityHint = isCluster ? "Vergrößert den Kartenbereich oder öffnet die enthaltenen Einträge" : "Öffnet die Einträge an dieser Position"
         accessibilityIdentifier = isCluster ? "map.cluster" : "map.\(locations.first?.id ?? "location")"
     }

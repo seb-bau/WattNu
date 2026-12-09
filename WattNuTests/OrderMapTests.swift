@@ -23,6 +23,7 @@ struct OrderMapTests {
         #expect(marker.glyphText == nil)
         #expect(marker.glyphImage != nil)
         #expect(marker.markerTintColor == .systemBlue)
+        #expect(marker.accessibilityLabel == "Auftrag 5. 1 Auftrag")
     }
 
     @Test func filteringKeepsBackendPointsInEveryMode() throws {
