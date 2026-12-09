@@ -72,6 +72,9 @@ final class MobileLayoutTests: XCTestCase {
 
     @MainActor
     func testOnlyActionsThatDoNotFitMoveIntoOverflow() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else {
+            throw XCTSkip("Der native Toolbar-Überlauf wird auf dem iPad geprüft.")
+        }
         let app = XCUIApplication()
         app.launchArguments = ["--layout-tests", "--overflow-actions"]
         app.launch()

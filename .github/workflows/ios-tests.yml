@@ -45,7 +45,7 @@ jobs:
           PY
           )
           echo "SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$SIMULATOR_ID" 2>&1 | tee "$RUNNER_TEMP/simulator.log"
+          xcrun simctl boot "$SIMULATOR_ID" > "$RUNNER_TEMP/simulator.log" 2>&1 || true
       - name: Swift-Pakete zwischenspeichern
         timeout-minutes: 5
         continue-on-error: true
