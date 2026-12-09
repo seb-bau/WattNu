@@ -540,6 +540,10 @@ final class SafetyInspectionOfflineStore: ObservableObject {
 
         let expectedGeneration = generation
 
+        if refreshBeforeReturning {
+            requestSync()
+        }
+
         if !refreshBeforeReturning, let value = try cached() {
             if isActive, refreshTasks[key] == nil {
                 refreshTasks[key] = Task { [weak self] in
