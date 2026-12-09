@@ -16,7 +16,9 @@ struct DatLaeuftApp: App {
     var body: some Scene {
         WindowGroup {
 #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--inspection-category-tests") {
+            if ProcessInfo.processInfo.arguments.contains("--map-tests") {
+                OrderMapLayoutTestView()
+            } else if ProcessInfo.processInfo.arguments.contains("--inspection-category-tests") {
                 InspectionCategoryLayoutTestView()
             } else if ProcessInfo.processInfo.arguments.contains("--inspection-action-tests") {
                 InspectionNotPresentLayoutTestView()
@@ -129,4 +131,5 @@ struct DatLaeuftApp: App {
         )
     }
 }
+
 

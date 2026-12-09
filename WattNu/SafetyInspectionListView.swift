@@ -132,45 +132,9 @@ struct SafetyInspectionListView: View {
     }
 
     private var visibleBuildings: [InspectionBuildingGroup] {
-        let grouped = Dictionary(grouping: filteredJobs, by: \.inspectionBuildingId)
-
-        return grouped.map { entry -> (
-            building: InspectionBuildingGroup,
-            distance: Double,
-            title: String
-        ) in
-            let building = InspectionBuildingGroup(
-                id: entry.key,
-                jobs: entry.value.sorted { $0.id < $1.id }
-            )
-            let coordinate = building.coordinate
-
-            return (
-                building: building,
-                distance: locationStore.distanceMeters(
-                    latitude: coordinate?.latitude,
-                    longitude: coordinate?.longitude
-                ) ?? .infinity,
-                title: building.title
-            )
+        InspectionBuildingGroup.sortedByDistance(filteredJobs) { coordinate in
+            locationStore.distanceMeters(latitude: coordinate.latitude, longitude: coordinate.longitude)
         }
-        .sorted { left, right in
-            if left.distance != right.distance {
-                return left.distance < right.distance
-            }
-
-            let comparison = left.title.localizedStandardCompare(right.title)
-            if comparison != .orderedSame {
-                return comparison == .orderedAscending
-            }
-
-            if left.building.id.level != right.building.id.level {
-                return left.building.id.level < right.building.id.level
-            }
-
-            return left.building.id.objectId < right.building.id.objectId
-        }
-        .map { $0.building }
     }
 
     private var filteredJobs: [SafetyInspectionJob] {
@@ -497,7 +461,12 @@ struct SafetyInspectionListView: View {
                 }
             }
             .navigationDestination(isPresented: $isMapPresented) {
-                CommissionMapView(initialDisplayMode: .safetyInspections)
+                CommissionMapView(
+                    safetyInspections: filteredJobs,
+                    inspectionSelectionLabel: filterSummary,
+                    initialDisplayMode: .safetyInspections,
+                    loadsRemoteData: loadsRemoteData
+                )
             }
             .task {
                 await loadInitialData()
@@ -769,4 +738,5 @@ extension SafetyInspectionJob {
         return terms.allSatisfy { text.contains(String($0)) }
     }
 }
+
 

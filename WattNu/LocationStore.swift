@@ -78,6 +78,12 @@ final class LocationStore: NSObject, ObservableObject, CLLocationManagerDelegate
         }
     }
 
+    func updateFromMap(_ location: CLLocation) {
+        guard manager.authorizationStatus == .authorizedWhenInUse
+                || manager.authorizationStatus == .authorizedAlways else { return }
+        accept(location)
+    }
+
     func locationManager(
         _ manager: CLLocationManager,
         didUpdateLocations locations: [CLLocation]
@@ -137,7 +143,9 @@ final class LocationStore: NSObject, ObservableObject, CLLocationManagerDelegate
     }
 
     private func isUsable(_ location: CLLocation) -> Bool {
-        CLLocationCoordinate2DIsValid(location.coordinate)
+        location.coordinate.latitude.isFinite
+            && location.coordinate.longitude.isFinite
+            && CLLocationCoordinate2DIsValid(location.coordinate)
             && location.horizontalAccuracy.isFinite
             && location.horizontalAccuracy >= 0
             && abs(location.timestamp.timeIntervalSinceNow) <= 300
@@ -164,3 +172,4 @@ final class LocationStore: NSObject, ObservableObject, CLLocationManagerDelegate
         }
     }
 }
+
