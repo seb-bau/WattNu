@@ -1,4 +1,5 @@
 import XCTest
+import CoreGraphics
 
 final class InspectionCategoryLayoutTests: XCTestCase {
     override func setUpWithError() throws {
@@ -26,7 +27,7 @@ final class InspectionCategoryLayoutTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Pumpenweg 2"].exists)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(category.waitForExistence(timeout: 5))
-        app.switches["layout.categoryFolders"].tap()
+        toggleSwitch("layout.categoryFolders", in: app)
         XCTAssertTrue(app.staticTexts["Spielplatzweg 1"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Pumpenweg 2"].exists)
         openFilters(in: app)
@@ -42,15 +43,23 @@ final class InspectionCategoryLayoutTests: XCTestCase {
         XCTAssertTrue(action.waitForExistence(timeout: 10))
         XCTAssertFalse(action.isEnabled)
         XCTAssertTrue(app.staticTexts["Von der Prüfvorlage nicht zugelassen."].exists)
-        app.switches["layout.showsNotPresent"].tap()
-        XCTAssertFalse(action.exists)
-        app.switches["layout.showsNotPresent"].tap()
+        toggleSwitch("layout.showsNotPresent", in: app)
+        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: action)
+        XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 5), .completed, app.debugDescription)
+        toggleSwitch("layout.showsNotPresent", in: app)
         XCTAssertTrue(action.waitForExistence(timeout: 5))
-        app.switches["layout.allowsNotPresent"].tap()
+        toggleSwitch("layout.allowsNotPresent", in: app)
         XCTAssertTrue(action.isEnabled)
         XCTAssertFalse(app.staticTexts["Von der Prüfvorlage nicht zugelassen."].exists)
         action.tap()
         XCTAssertTrue(app.staticTexts["Ausgewählt: 1"].exists)
+    }
+
+    @MainActor
+    private func toggleSwitch(_ identifier: String, in app: XCUIApplication) {
+        let toggle = app.switches[identifier]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
     }
 
     @MainActor

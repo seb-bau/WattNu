@@ -22,20 +22,30 @@ enum InspectionCategoryLayoutFixtures {
 }
 
 struct InspectionCategoryLayoutTestView: View {
-    @StateObject private var session: SessionStore
+    @StateObject private var session = SessionStore()
     @StateObject private var navigation = AppNavigationStore()
     @StateObject private var location = LocationStore()
     @ObservedObject private var preferences = UserPreferencesStore.shared
-
-    init() {
-        let session = SessionStore()
-        session.user = InspectionCategoryLayoutFixtures.user
-        _session = StateObject(wrappedValue: session)
-        UserPreferencesStore.shared.values = SavedUserPreferences()
-        UserPreferencesStore.shared.inspectionCategoriesAsFolders = true
-    }
+    @State private var isPrepared = false
 
     var body: some View {
+        Group {
+            if isPrepared {
+                inspectionList
+            } else {
+                ProgressView("Testansicht wird vorbereitet …")
+            }
+        }
+        .task {
+            guard !isPrepared else { return }
+            session.user = InspectionCategoryLayoutFixtures.user
+            preferences.values = SavedUserPreferences()
+            preferences.inspectionCategoriesAsFolders = true
+            isPrepared = true
+        }
+    }
+
+    private var inspectionList: some View {
         SafetyInspectionListView(initialJobs: try! InspectionCategoryLayoutFixtures.jobs(), loadsRemoteData: false)
             .environmentObject(session)
             .environmentObject(session.inspectionStore)
