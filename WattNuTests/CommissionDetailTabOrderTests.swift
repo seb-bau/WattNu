@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import WattNu
 
+@MainActor
 struct CommissionDetailTabOrderTests {
     private let defaults: [CommissionDetailSection] = [.order, .time, .infos, .photos, .materials, .history]
 
