@@ -624,6 +624,24 @@ struct CommissionContactsResponse: Codable {
     }
 }
 
+struct CommissionContactPhone: Codable, Identifiable, Hashable {
+    let id: Int
+    let typeId: Int
+    let number: String
+    let comment: String?
+    let isPreferred: Bool?
+
+    var preferred: Bool { isPreferred == true }
+    var title: String { typeId == 3 ? "Mobil" : "Telefon" }
+    var systemImage: String { typeId == 3 ? "iphone" : "phone" }
+
+    enum CodingKeys: String, CodingKey {
+        case id, number, comment
+        case typeId = "type_id"
+        case isPreferred = "is_preferred"
+    }
+}
+
 struct CommissionContactItem: Codable, Identifiable, Hashable {
     let contactId: String?
     let useUnitId: Int?
@@ -649,6 +667,16 @@ struct CommissionContactItem: Codable, Identifiable, Hashable {
     let mobileComment: String?
     let birthDate: String?
     let additionalNumbers: [String]
+    let phones: [CommissionContactPhone]?
+
+    var hasPreferredPhone: Bool { phones?.contains(where: \.preferred) == true }
+
+    var orderedPhones: [CommissionContactPhone] {
+        (phones ?? []).enumerated().sorted { left, right in
+            if left.element.preferred != right.element.preferred { return left.element.preferred }
+            return left.offset < right.offset
+        }.map(\.element)
+    }
 
     var id: String {
         if let contactId, !contactId.isEmpty {
@@ -689,6 +717,7 @@ struct CommissionContactItem: Codable, Identifiable, Hashable {
         case mobileComment = "mobile_comment"
         case birthDate = "birth_date"
         case additionalNumbers = "additional_numbers"
+        case phones
     }
 }
 

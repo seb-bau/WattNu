@@ -10,6 +10,38 @@ struct CommissionContactsTests {
         return try JSONDecoder().decode(CommissionContactItem.self, from: JSONSerialization.data(withJSONObject: payload))
     }
 
+    @Test func multiplePreferredPhoneIDsRemainDistinctAndSortStablyBeforeOtherNumbers() throws {
+        let item = try contact(["phones": [
+            ["id": 1, "type_id": 1, "number": "0123", "comment": "Abends"],
+            ["id": 2, "type_id": 3, "number": "0123", "is_preferred": true],
+            ["id": 3, "type_id": 1, "number": "0456", "is_preferred": true],
+            ["id": 4, "type_id": 1, "number": "0789", "is_preferred": false]
+        ]])
+        #expect(item.hasPreferredPhone)
+        #expect(item.orderedPhones.map(\.id) == [2, 3, 1, 4])
+        #expect(item.phones?.first?.preferred == false)
+        #expect(item.phones?.first?.comment == "Abends")
+        #expect(item.orderedPhones.first?.title == "Mobil")
+        #expect(item.orderedPhones.first?.number == "0123")
+        let restored = try JSONDecoder().decode(CommissionContactItem.self, from: JSONEncoder().encode(item))
+        #expect(restored == item)
+        #expect(restored.orderedPhones.map(\.id) == [2, 3, 1, 4])
+    }
+
+    @Test func preferredPeopleAndApartmentsSortFirstWithoutChangingLegacyContacts() throws {
+        let ordinary = try contact(["person_id": 51, "name": "Anna", "use_unit_id": 2, "use_unit_number": "2"])
+        let preferred = try contact(["name": "Zara", "use_unit_id": 2, "use_unit_number": "2", "phones": [
+            ["id": 1, "type_id": 3, "number": "0171", "is_preferred": true]
+        ]])
+        let otherUnit = try contact(["person_id": 52, "use_unit_id": 1, "use_unit_number": "1"])
+        let groups = CommissionContactGroup.groups(from: [ordinary, otherUnit, preferred])
+        #expect(groups.map(\.title) == ["Wohnung 2", "Wohnung 1"])
+        #expect(groups.first?.contacts.map(\.personId) == [50, 51])
+        #expect(ordinary.phones == nil)
+        #expect(!ordinary.hasPreferredPhone)
+        #expect(ordinary.orderedPhones.isEmpty)
+    }
+
     @Test func legacyContactPayloadsRemainReadableWithoutApartmentMetadata() throws {
         let item = try contact()
         #expect(item.id == "50")

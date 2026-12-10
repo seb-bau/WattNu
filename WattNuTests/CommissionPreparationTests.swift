@@ -878,6 +878,34 @@ struct CommissionPreparationTests {
         #expect(refreshed.title == "Aktueller Auftrag")
     }
 
+    @Test func preferredContactsSurviveOfflineRestartAndLegacyCacheRemainsReadable() async throws {
+        let path = "/api/commissions/10/contacts"
+        let query = [CommissionOfflineQuery(name: "contact_format", value: "2")]
+        let phone: [String: Any] = ["id": 71, "type_id": 3, "number": "0171 123", "is_preferred": true]
+        let contact: [String: Any] = ["person_id": 50, "name": "Bewohner", "additional_numbers": [String](), "phones": [phone]]
+        let resource = CommissionOfflineResource(path: path, query: query, data: try CommissionOfflineJSON.data(["contact_items": [contact]]), fetchedAt: Date())
+        let fixture = try fixture(dates: [], resources: [resource])
+        defer { fixture.close() }
+        let client = apiClient(fixture)
+        let cached = try await client.fetchCommissionContacts(commissionId: 10, refresh: false)
+        #expect(cached.first?.orderedPhones.first?.preferred == true)
+        let reopened = fixture.makeStore()
+        reopened.setActive(false)
+        try reopened.bind(user: user, baseURL: baseURL, token: fixture.token)
+        client.commissionStore = reopened
+        let restored = try await client.fetchCommissionContacts(commissionId: 10, refresh: false)
+        #expect(restored == cached)
+
+        let legacyContact: [String: Any] = ["person_id": 51, "name": "Alter Cache", "mobile": "0172 456", "additional_numbers": [String]()]
+        let legacyResource = CommissionOfflineResource(path: path, query: [], data: try CommissionOfflineJSON.data(["contact_items": [legacyContact]]), fetchedAt: Date())
+        let legacyFixture = try self.fixture(dates: [], resources: [legacyResource])
+        defer { legacyFixture.close() }
+        let legacyClient = apiClient(legacyFixture)
+        let legacy = try await legacyClient.fetchCommissionContacts(commissionId: 10, refresh: false)
+        #expect(legacy.first?.mobile == "0172 456")
+        #expect(legacy.first?.phones == nil)
+    }
+
     @Test func contactSelectionReplacesEvenARecentCachedFormerTenantWithTheCurrentServerResult() async throws {
         let path = "/api/commissions/10/contacts"
         let formerContact: [String: Any] = ["person_id": 50, "name": "Ausgeschiedener Vertragspartner", "email": "former@example.invalid", "additional_numbers": [String]()]
@@ -886,7 +914,7 @@ struct CommissionPreparationTests {
         defer { fixture.close() }
         let client = apiClient(fixture)
         let refreshPath = "/api/mobile/offline-data"
-        fixture.scenario.setReplies([.response(200, try resourceResponse(path: path, payload: ["contact_items": []]))], for: refreshPath)
+        fixture.scenario.setReplies([.response(200, try resourceResponse(path: path, query: [CommissionOfflineQuery(name: "contact_format", value: "2")], payload: ["contact_items": []]))], for: refreshPath)
 
         let contacts = try await client.fetchCommissionContacts(commissionId: 10)
 
@@ -911,7 +939,8 @@ struct CommissionPreparationTests {
     func sectionRefreshLoadsNewEntriesFromFreshCache(section: String) async throws {
         let path = "/api/commissions/10/" + section
         let field = section == "contacts" ? "contact_items" : "items"
-        let resource = CommissionOfflineResource(path: path, query: [], data: try CommissionOfflineJSON.data([field: []]), fetchedAt: Date())
+        let query = section == "contacts" ? [CommissionOfflineQuery(name: "contact_format", value: "2")] : []
+        let resource = CommissionOfflineResource(path: path, query: query, data: try CommissionOfflineJSON.data([field: []]), fetchedAt: Date())
         let fixture = try fixture(dates: [], resources: [resource])
         defer { fixture.close() }
         let client = apiClient(fixture)
@@ -949,7 +978,7 @@ struct CommissionPreparationTests {
             item["is_image"] = false
             item["content_path"] = path + "/50/content"
         }
-        fixture.scenario.setReplies([.response(200, try resourceResponse(path: path, payload: [field: [item]]))], for: "/api/mobile/offline-data")
+        fixture.scenario.setReplies([.response(200, try resourceResponse(path: path, query: query, payload: [field: [item]]))], for: "/api/mobile/offline-data")
 
         let refreshed = try await sectionIDs(client: client, section: section, refresh: true)
 
