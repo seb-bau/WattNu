@@ -6,13 +6,14 @@ struct ContactActionRowView: View {
     let comment: String?
     let systemImage: String
     let urlScheme: String
+    var isPreferred = false
 
     var body: some View {
         Group {
             if let url = ContactActionDestination.url(scheme: urlScheme, value: value) {
                 Link(destination: url) { content }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel("\(title): \(value)")
+                    .accessibilityLabel((isPreferred ? "Bevorzugt für diesen Auftrag. " : "") + "\(title): \(value)")
             } else {
                 content
             }
@@ -26,6 +27,11 @@ struct ContactActionRowView: View {
                 .frame(width: 24)
 
             VStack(alignment: .leading, spacing: 2) {
+                if isPreferred {
+                    Label("bevorzugt", systemImage: "star.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.green)
+                }
                 Text(title)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -44,6 +50,9 @@ struct ContactActionRowView: View {
 
             Image(systemName: "arrow.up.right.circle")
         }
+        .padding(.horizontal, isPreferred ? 8 : 0)
+        .padding(.vertical, isPreferred ? 6 : 0)
+        .background(isPreferred ? Color.green.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
         .contentShape(Rectangle())
     }
 }

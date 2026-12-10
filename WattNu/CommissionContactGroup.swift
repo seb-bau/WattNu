@@ -27,6 +27,7 @@ struct CommissionContactGroup: Identifiable {
                 title = nil
             }
             return CommissionContactGroup(id: key, title: title, location: first?.useUnitLocation, contacts: items.sorted { left, right in
+                if left.hasPreferredPhone != right.hasPreferredPhone { return left.hasPreferredPhone }
                 if (left.isFutureContract == true) != (right.isFutureContract == true) {
                     return left.isFutureContract != true
                 }
@@ -37,6 +38,9 @@ struct CommissionContactGroup: Identifiable {
                 return comparison == .orderedSame ? left.id < right.id : comparison == .orderedAscending
             })
         }.sorted { left, right in
+            let leftPreferred = left.contacts.contains(where: \.hasPreferredPhone)
+            let rightPreferred = right.contacts.contains(where: \.hasPreferredPhone)
+            if leftPreferred != rightPreferred { return leftPreferred }
             for (leftValue, rightValue) in [(left.title ?? "", right.title ?? ""), (left.location ?? "", right.location ?? "")] {
                 let comparison = leftValue.localizedStandardCompare(rightValue)
                 if comparison != .orderedSame { return comparison == .orderedAscending }

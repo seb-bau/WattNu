@@ -11,6 +11,14 @@ Fehlt die Einstellung oder enthält sie ungültige, doppelte oder unvollständig
 
 Die optionale JSON-Eigenschaft `commission_detail_tab_order` von `GET /api/mobile/config` enthält eine vollständige Reihenfolge der IDs `order`, `time`, `infos`, `photos`, `materials`, `history`. Ältere Backends ohne diese Eigenschaft bleiben kompatibel; ältere App-Versionen behalten ihre bisherige Reihenfolge.
 
+## Bevorzugte Auftragskontakte
+
+Version 1.8.9 (Build 90) zeigt auftragsbezogen bevorzugte Telefonnummern zuerst, mit grünem Hintergrund, Stern und kleinem „bevorzugt“-Hinweis. Die Auswahl erfolgt durch Sachbearbeiter im datlaeuft-Kontaktkasten und gilt nur für den jeweiligen Auftrag; mehrere Nummern sind möglich. Rufnummer und Kommentar bleiben als eigene Zeile zusammen sichtbar.
+
+Die App fragt `GET /api/commissions/<id>/contacts?contact_format=2` ab. Die optionale Liste `phones` enthält pro Person `id`, `type_id`, `number`, `comment` und `is_preferred`. Die Kontaktweg-ID unterscheidet auch Nummern mit identischem Inhalt. Fehlt die Liste auf einem älteren Backend, verwendet die App weiterhin die bisherigen Telefon-, Mobil- und Zusatznummernfelder. Strukturierte Kontakte einschließlich Favoriten werden offline gespeichert; vorhandene Kontakte aus älteren App-Versionen bleiben bis zum nächsten erfolgreichen Abruf lesbar. Änderungen im Büro werden nach erfolgreichem Neuladen oder Synchronisieren sichtbar.
+
+Das Backend muss für neue Favoriten zunächst aktualisiert und mit `flask db upgrade` migriert werden. Bereits installierte ältere Apps erhalten ohne App-Update einen Texthinweis über ihre bestehenden Rollen- und Kommentarfelder, sobald sie die Kontakte neu laden. Die Wählfelder enthalten weiterhin ausschließlich die Rufnummern.
+
 ## Urheberrecht und Nutzung
 
 Copyright (c) 2026 Sebastian Bauhaus. Alle Rechte vorbehalten.

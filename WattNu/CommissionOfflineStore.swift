@@ -448,6 +448,11 @@ final class CommissionOfflineStore: ObservableObject {
     }
 
     private func fallbackResource(path: String, query: [CommissionOfflineQuery], resources: [String: CommissionOfflineResource]) -> CommissionOfflineResource? {
+        if path.hasSuffix("/contacts"), query == [CommissionOfflineQuery(name: "contact_format", value: "2")],
+           let base = resources[path] {
+            return CommissionOfflineResource(path: path, query: query, data: base.data, fetchedAt: base.fetchedAt,
+                                             requestStartedAt: base.requestStartedAt)
+        }
         if path.hasSuffix("/photos"), let base = resources[path], var payload = try? CommissionOfflineJSON.object(base.data) {
             let context = query.first { $0.name == "context" }?.value
             let entity = query.first { $0.name == "entity" }?.value
@@ -677,8 +682,10 @@ final class CommissionOfflineStore: ObservableObject {
             if unavailableIDs.contains(id) { continue }
             for suffix in ["", "/time", "/materials", "/photos", "/attachments", "/contacts", "/appointments", "/infos", "/history", "/completion-check"] {
                 let path = "/api/commissions/\(id)" + suffix
-                if (snapshot.resources[path]?.fetchedAt.timeIntervalSinceNow ?? -.infinity) < -60,
-                   !suspendedPreparationKeys.contains(path), !snapshot.preparation.contains(path) { snapshot.preparation.append(path) }
+                let query = suffix == "/contacts" ? [CommissionOfflineQuery(name: "contact_format", value: "2")] : []
+                let key = CommissionOfflineResource.key(path, query)
+                if (snapshot.resources[key]?.fetchedAt.timeIntervalSinceNow ?? -.infinity) < -60,
+                   !suspendedPreparationKeys.contains(key), !snapshot.preparation.contains(key) { snapshot.preparation.append(key) }
             }
         }
         for date in MyTimeMonth(containing: Date()).dates {

@@ -32,20 +32,28 @@ struct CommissionContactRowView: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                if let mobile = contact.mobile, !mobile.isEmpty {
-                    ContactActionRowView(title: "Mobil", value: mobile, comment: contact.mobileComment, systemImage: "iphone", urlScheme: "tel")
-                }
-
-                if let phone = contact.phone, !phone.isEmpty {
-                    ContactActionRowView(title: "Telefon", value: phone, comment: contact.phoneComment, systemImage: "phone", urlScheme: "tel")
+                if contact.phones != nil {
+                    ForEach(contact.orderedPhones) { phone in
+                        ContactActionRowView(title: phone.title, value: phone.number, comment: phone.comment,
+                                             systemImage: phone.systemImage, urlScheme: "tel", isPreferred: phone.preferred)
+                    }
+                } else {
+                    if let mobile = contact.mobile, !mobile.isEmpty {
+                        ContactActionRowView(title: "Mobil", value: mobile, comment: contact.mobileComment, systemImage: "iphone", urlScheme: "tel")
+                    }
+                    if let phone = contact.phone, !phone.isEmpty {
+                        ContactActionRowView(title: "Telefon", value: phone, comment: contact.phoneComment, systemImage: "phone", urlScheme: "tel")
+                    }
                 }
 
                 if let email = contact.email, !email.isEmpty {
                     ContactActionRowView(title: "E-Mail", value: email, comment: contact.emailComment, systemImage: "envelope", urlScheme: "mailto")
                 }
 
-                ForEach(contact.additionalNumbers, id: \.self) { number in
-                    ContactActionRowView(title: "Weitere Nummer", value: number, comment: nil, systemImage: "phone", urlScheme: "tel")
+                if contact.phones == nil {
+                    ForEach(contact.additionalNumbers, id: \.self) { number in
+                        ContactActionRowView(title: "Weitere Nummer", value: number, comment: nil, systemImage: "phone", urlScheme: "tel")
+                    }
                 }
             }
         }
