@@ -2,6 +2,15 @@
 
 iOS-App für Aufträge und Sicherheitsprüfungen mit dem Backend [datlaeuft](https://github.com/seb-bau/datlaeuft).
 
+## Auftragsreiter
+
+Die Standardreihenfolge in der Auftragsdetailansicht ist **Auftrag → Zeit → Infos → Fotos → Lager → Verlauf**.
+Administratoren können sie in datlaeuft unter **Einstellungen → Mobile App → Reihenfolge der Auftragsreiter in der App** für alle Nutzer dieses Backends ändern.
+Die App übernimmt die Reihenfolge mit der vorhandenen Konfiguration beim Start und beim erneuten Aktivieren. Bei einer angemeldeten Sitzung wird sie über den vorhandenen Offline-Speicher auch nach einem Neustart ohne Verbindung bereitgestellt.
+Fehlt die Einstellung oder enthält sie ungültige, doppelte oder unvollständige Reiter, bleiben alle sechs Reiter in der Standardreihenfolge verfügbar. Beim Umsortieren bleibt der aktuell ausgewählte Reiter erhalten. Es gibt keinen zusätzlichen Konfigurationsabruf beim Tabwechsel.
+
+Die optionale JSON-Eigenschaft `commission_detail_tab_order` von `GET /api/mobile/config` enthält eine vollständige Reihenfolge der IDs `order`, `time`, `infos`, `photos`, `materials`, `history`. Ältere Backends ohne diese Eigenschaft bleiben kompatibel; ältere App-Versionen behalten ihre bisherige Reihenfolge.
+
 ## Urheberrecht und Nutzung
 
 Copyright (c) 2026 Sebastian Bauhaus. Alle Rechte vorbehalten.
