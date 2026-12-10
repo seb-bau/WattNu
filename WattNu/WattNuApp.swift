@@ -16,7 +16,9 @@ struct DatLaeuftApp: App {
     var body: some Scene {
         WindowGroup {
 #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--list-refresh-tests") {
+            if ProcessInfo.processInfo.arguments.contains("--commission-tab-tests") {
+                CommissionDetailTabsTestView()
+            } else if ProcessInfo.processInfo.arguments.contains("--list-refresh-tests") {
                 ListRefreshLayoutTestView()
             } else if ProcessInfo.processInfo.arguments.contains("--map-tests") {
                 OrderMapLayoutTestView()

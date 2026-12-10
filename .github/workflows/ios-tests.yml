@@ -164,7 +164,8 @@ jobs:
                 -only-testing:WattNuUITests/OrderMapLayoutTests \
                 -only-testing:WattNuUITests/MobileLayoutTests \
                 -only-testing:WattNuUITests/ListRefreshLayoutTests \
-                -only-testing:WattNuUITests/PlaygroundLocationTests
+                -only-testing:WattNuUITests/PlaygroundLocationTests \
+                -only-testing:WattNuUITests/CommissionDetailTabsTests
               ;;
             *)
               exit 2

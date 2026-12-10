@@ -111,6 +111,30 @@ struct CommissionPreparationTests {
         #expect(fixture.store.snapshot.resources[path] != nil)
     }
 
+    @Test func commissionTabOrderRefreshesAndSurvivesAnOfflineRestart() async throws {
+        let path = "/api/mobile/config"
+        let old = CommissionOfflineResource(path: path, query: [], data: try CommissionOfflineJSON.data(["password_login_enabled": true]), fetchedAt: .distantPast)
+        let fixture = try fixture(dates: [], resources: [old])
+        defer { fixture.close() }
+        let order = ["infos", "order", "materials", "time", "history", "photos"]
+        fixture.scenario.setReplies([.response(200, try CommissionOfflineJSON.data(["password_login_enabled": true, "commission_detail_tab_order": order]))], for: path)
+        let client = apiClient(fixture)
+        let updated = try await client.fetchMobileConfig()
+        #expect(updated.commissionDetailTabOrder?.sections == [.infos, .order, .materials, .time, .history, .photos])
+        #expect(fixture.scenario.count(path) == 1)
+        await fixture.store.stop().value
+
+        let reopened = fixture.makeStore()
+        reopened.setActive(false)
+        try reopened.bind(user: user, baseURL: baseURL, token: fixture.token)
+        client.commissionStore = reopened
+        fixture.scenario.setReplies([.failure(.notConnectedToInternet)], for: path)
+        let cached = try await client.fetchMobileConfig()
+        #expect(cached.commissionDetailTabOrder == updated.commissionDetailTabOrder)
+        #expect(cached.commissionDetailTabOrder?.sections.count == 6)
+        #expect(fixture.scenario.count(path) == 2)
+    }
+
     private func processInfoResponse(_ items: [[String: Any]]) throws -> Data {
         try CommissionOfflineJSON.data(["items": [["path": "/api/commissions/10/infos", "query": [], "status": 200, "payload": ["items": items]]]])
     }

@@ -1,23 +1,6 @@
 import SwiftUI
 import UIKit
 
-enum CommissionDetailSection:
-    String,
-    CaseIterable,
-    Identifiable {
-
-    case order = "Auftrag"
-    case photos = "Fotos"
-    case materials = "Lager"
-    case infos = "Infos"
-    case time = "Zeit"
-    case history = "Verlauf"
-
-    var id: String {
-        rawValue
-    }
-}
-
 struct CommissionDetailRefreshID: Equatable {
     let commissionId: Int
     let section: CommissionDetailSection
@@ -60,42 +43,10 @@ struct CommissionDetailView: View {
                 ProgressView("Auftrag wird geladen …")
             } else if let commission {
                 VStack(spacing: 0) {
-                    ScrollView(
-                        .horizontal,
-                        showsIndicators: false
-                    ) {
-                        HStack(spacing: 8) {
-                            ForEach(
-                                CommissionDetailSection.allCases
-                            ) { section in
-                                Button(section.rawValue) {
-                                    selectedSection = section
-                                }
-                                .buttonStyle(.plain)
-                                .font(
-                                    .subheadline.weight(
-                                        .semibold
-                                    )
-                                )
-                                .foregroundStyle(
-                                    selectedSection == section
-                                    ? Color.white
-                                    : Color.primary
-                                )
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(
-                                    selectedSection == section
-                                    ? Color.accentColor
-                                    : Color(
-                                        .secondarySystemGroupedBackground
-                                    )
-                                )
-                                .clipShape(Capsule())
-                            }
-                        }
-                    }
-                    .padding()
+                    CommissionDetailTabsView(
+                        tabOrder: session.mobileConfig?.commissionDetailTabOrder,
+                        selectedSection: $selectedSection
+                    )
 
                     Divider()
 

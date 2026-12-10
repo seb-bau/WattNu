@@ -18,6 +18,7 @@ struct MobileConfig: Codable, Equatable {
     let freeTimeChangeDays: Int?
     let showServiceTargetTimes: Bool?
     let showWorkTimeTargetTimes: Bool?
+    let commissionDetailTabOrder: CommissionDetailTabOrder?
 
     enum CodingKeys: String, CodingKey {
         case passwordLoginEnabled = "password_login_enabled"
@@ -29,6 +30,7 @@ struct MobileConfig: Codable, Equatable {
         case freeTimeChangeDays = "free_time_change_days"
         case showServiceTargetTimes = "show_service_target_times"
         case showWorkTimeTargetTimes = "show_work_time_target_times"
+        case commissionDetailTabOrder = "commission_detail_tab_order"
     }
 }
 

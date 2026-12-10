@@ -21,6 +21,7 @@ struct PublicMobileConfigTests {
         #expect(config.passwordLoginEnabled == false)
         #expect(config.microsoft?.clientId == "mobile-client")
         #expect(config.microsoft?.scopes == ["User.Read"])
+        #expect(config.commissionDetailTabOrder?.sections == [.order, .time, .infos, .photos, .materials, .history])
     }
 }
 
@@ -51,6 +52,7 @@ private final class PublicMobileConfigURLProtocol: URLProtocol, @unchecked Senda
         let payload = """
         {
             "password_login_enabled": false,
+            "commission_detail_tab_order": ["order", "time", "infos", "photos", "materials", "history"],
             "microsoft": {
                 "tenant_id": "tenant",
                 "client_id": "mobile-client",
