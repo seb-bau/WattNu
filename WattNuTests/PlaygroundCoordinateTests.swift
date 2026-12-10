@@ -63,12 +63,12 @@ struct PlaygroundCoordinateTests {
         try store.recordVisit(jobIds: [1], blocked: true, note: "Kein Zugang", followUpOn: nil)
         let pendingCount = store.pendingCount
         try await store.updatePlaygroundCoordinates(jobId: 1, latitude: 51.62, longitude: 7.53, coordinateToken: "initial-token")
-        let cached = try #require(store.cachedJob(1))
+        let cached = try #require(try store.cachedJob(1))
         #expect(cached.object.latitude == 51.62)
         #expect(cached.playground?.coordinateToken == "new-token")
         #expect(cached.visit?.note == "Kein Zugang")
         #expect(store.pendingCount == pendingCount)
-        let listing = try #require(store.cachedJobs(status: "active", scope: "mine", userId: nil))
+        let listing = try #require(try store.cachedJobs(status: "active", scope: "mine", userId: nil))
         #expect(listing.first?.object.longitude == 7.53)
         store.stop()
         try store.bind(user: user, baseURL: baseURL, token: "fail", session: networkSession)
@@ -78,7 +78,7 @@ struct PlaygroundCoordinateTests {
         } catch {
             #expect((error as? APIError)?.httpStatusCode == 503)
         }
-        let restored = try #require(store.cachedJob(1))
+        let restored = try #require(try store.cachedJob(1))
         #expect(restored.object.latitude == 51.62)
         #expect(restored.visit?.note == "Kein Zugang")
         #expect(store.pendingCount == pendingCount)

@@ -205,10 +205,10 @@ struct PlaygroundLocationButton: View {
             } catch {
                 guard !Task.isCancelled, !error.isRequestCancellation else { return }
                 didSave = false
-                resultMessage = "Die Koordinaten wurden nicht übernommen. \(error.localizedDescription)"
+                resultMessage = "Die Standortübernahme konnte nicht abgeschlossen werden. \(error.localizedDescription)"
             }
         }
-        .alert(didSave ? "Standort gespeichert" : "Standort nicht übernommen", isPresented: Binding(
+        .alert(didSave ? "Standort gespeichert" : "Standortübernahme fehlgeschlagen", isPresented: Binding(
             get: { resultMessage != nil },
             set: { if !$0 { resultMessage = nil } }
         )) {

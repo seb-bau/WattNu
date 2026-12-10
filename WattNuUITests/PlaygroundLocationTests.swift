@@ -41,7 +41,7 @@ final class PlaygroundLocationTests: XCTestCase {
         for argument in ["--location-error", "--save-error"] {
             let app = launch(arguments: [argument])
             confirmLocation(in: app)
-            XCTAssertTrue(app.alerts["Standort nicht übernommen"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.alerts["Standortübernahme fehlgeschlagen"].waitForExistence(timeout: 5))
             app.alerts.buttons["OK"].tap()
             XCTAssertEqual(app.staticTexts["playground.test.saveCount"].label, "Gespeichert: 0")
             XCTAssertTrue(app.buttons["playground.captureLocation"].isEnabled)

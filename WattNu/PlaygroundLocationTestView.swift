@@ -1,5 +1,6 @@
 #if DEBUG
 import CoreLocation
+import Foundation
 import SwiftUI
 
 struct PlaygroundLocationTestView: View {
