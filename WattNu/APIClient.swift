@@ -1221,6 +1221,21 @@ final class APIClient {
         return job
     }
 
+    func updatePlaygroundCoordinatesRemote(
+        jobId: Int,
+        latitude: Double,
+        longitude: Double,
+        coordinateToken: String
+    ) async throws -> PlaygroundCoordinateUpdate {
+        try requireToken()
+        let response: ItemResponse<PlaygroundCoordinateUpdate> = try await send(
+            path: "/api/safety-inspections/\(jobId)/playground-coordinates",
+            method: "PATCH",
+            body: PlaygroundCoordinateRequest(latitude: latitude, longitude: longitude, coordinateToken: coordinateToken)
+        )
+        return response.item
+    }
+
     func updateSafetyInspectionResultRemote(
         jobId: Int,
         resultId: Int,

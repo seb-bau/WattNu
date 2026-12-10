@@ -2028,7 +2028,7 @@ struct SafetyInspectionJob: Codable, Identifiable, Hashable {
     let template: SafetyInspectionTemplateSummary
     let department: SafetyInspectionDepartmentSummary?
     let assignedUser: AppUser?
-    let object: SafetyInspectionObjectSummary
+    var object: SafetyInspectionObjectSummary
     var progress: SafetyInspectionProgress
     var overallNote: String?
     let startedAt: String?
@@ -2177,9 +2177,9 @@ struct SafetyInspectionObjectSummary: Codable, Hashable {
     let buildingIdnum: String?
     let useUnitErpId: Int?
     let useUnitIdnum: String?
-    let latitude: Double?
-    let longitude: Double?
-    let hasCoordinates: Bool
+    var latitude: Double?
+    var longitude: Double?
+    var hasCoordinates: Bool
     var localId: Int? = nil
 
     var identityId: Int { localId ?? erpId ?? 0 }
@@ -2529,6 +2529,7 @@ struct PlaygroundInspectionSummary: Codable, Hashable {
     let inspectionKind: String?
     let supplements: [PlaygroundInspectionSupplement]
     let hasPendingSupplements: Bool
+    var coordinateToken: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, supplements
@@ -2538,6 +2539,7 @@ struct PlaygroundInspectionSummary: Codable, Hashable {
         case replacesJobIds = "replaces_job_ids"
         case inspectionKind = "inspection_kind"
         case hasPendingSupplements = "has_pending_supplements"
+        case coordinateToken = "coordinate_token"
     }
 }
 

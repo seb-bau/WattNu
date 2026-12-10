@@ -1455,6 +1455,47 @@ final class SafetyInspectionOfflineStore: ObservableObject {
         return data
     }
     
+    func updatePlaygroundCoordinates(
+        jobId: Int,
+        latitude: Double,
+        longitude: Double,
+        coordinateToken: String
+    ) async throws {
+        guard let transport else { throw CancellationError() }
+        let expectedGeneration = generation
+        let update = try await transport.updatePlaygroundCoordinatesRemote(
+            jobId: jobId, latitude: latitude, longitude: longitude, coordinateToken: coordinateToken
+        )
+        guard generation == expectedGeneration else { throw CancellationError() }
+        let context = try database()
+        let records = try context.fetch(FetchDescriptor<InspectionOfflineRow>(
+            predicate: #Predicate { $0.kind == "job" || $0.kind == "summary" || $0.kind == "list" }
+        ))
+        var affectedIds: Set<Int> = []
+        try transaction {
+            for record in records {
+                if record.kind == "list" {
+                    let jobs = try decoder.decode([SafetyInspectionJob].self, from: record.data)
+                    record.data = try encoder.encode(jobs.map { job in
+                        let updated = update.applying(to: job)
+                        if updated != job { affectedIds.insert(job.id) }
+                        return updated
+                    })
+                } else {
+                    let job = try decoder.decode(SafetyInspectionJob.self, from: record.data)
+                    let updated = update.applying(to: job)
+                    if updated != job {
+                        record.data = try encoder.encode(updated)
+                        affectedIds.insert(job.id)
+                    }
+                }
+            }
+        }
+        let sequence = nextReadSequence()
+        for id in affectedIds { acceptedReads[id] = sequence }
+        changed()
+    }
+
     func recordVisit(
         jobIds: [Int],
         blocked: Bool?,

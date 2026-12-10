@@ -24,6 +24,8 @@ struct DatLaeuftApp: App {
                 InspectionCategoryLayoutTestView()
             } else if ProcessInfo.processInfo.arguments.contains("--inspection-action-tests") {
                 InspectionNotPresentLayoutTestView()
+            } else if ProcessInfo.processInfo.arguments.contains("--playground-location-tests") {
+                PlaygroundLocationTestView()
             } else if ProcessInfo.processInfo.arguments.contains("--layout-tests") {
                 MobileLayoutTestView()
             } else if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {

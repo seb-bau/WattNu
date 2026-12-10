@@ -163,7 +163,8 @@ jobs:
               set -- -only-testing:WattNuUITests/InspectionCategoryLayoutTests \
                 -only-testing:WattNuUITests/OrderMapLayoutTests \
                 -only-testing:WattNuUITests/MobileLayoutTests \
-                -only-testing:WattNuUITests/ListRefreshLayoutTests
+                -only-testing:WattNuUITests/ListRefreshLayoutTests \
+                -only-testing:WattNuUITests/PlaygroundLocationTests
               ;;
             *)
               exit 2
