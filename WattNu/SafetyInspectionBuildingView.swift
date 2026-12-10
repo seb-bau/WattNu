@@ -259,6 +259,20 @@ struct InspectionBuildingView: View {
                 }
             }
 
+            if route.id.level == "playground",
+               let job = jobs.first(where: { $0.canEdit && $0.playground?.coordinateToken != nil }),
+               let playground = job.playground,
+               let token = playground.coordinateToken {
+                Section("Spielplatzstandort") {
+                    PlaygroundLocationButton(playgroundName: playground.name) { location in
+                        try await inspections.updatePlaygroundCoordinates(
+                            jobId: job.id, latitude: location.coordinate.latitude,
+                            longitude: location.coordinate.longitude, coordinateToken: token
+                        )
+                    }
+                }
+            }
+
             if areas.isEmpty {
                 ContentUnavailableView(
                     statusFilter == .active

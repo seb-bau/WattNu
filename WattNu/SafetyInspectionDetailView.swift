@@ -130,6 +130,16 @@ struct SafetyInspectionDetailView: View {
                     }
 
                     if let playground = job.playground {
+                        if job.canEdit, job.object.level == "playground", let token = playground.coordinateToken {
+                            Section("Spielplatzstandort") {
+                                PlaygroundLocationButton(playgroundName: playground.name) { location in
+                                    try await inspections.updatePlaygroundCoordinates(
+                                        jobId: job.id, latitude: location.coordinate.latitude,
+                                        longitude: location.coordinate.longitude, coordinateToken: token
+                                    )
+                                }
+                            }
+                        }
                         Section("Prüfumfang") {
                             Text(playground.name)
                             if let replacementId = playground.replacementJobId {

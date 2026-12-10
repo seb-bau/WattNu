@@ -15,3 +15,11 @@ Die Listen und Auftragsdetails bündeln ihre oberen Aktionen in einer scrollbare
 Die iOS-Prüfung umfasst Unit-Tests für Einstellungen, Kartenkoordinaten und Offline-Prioritäten. UI-Tests prüfen die gemeinsam verwendeten Aktionsmenüs, Filter und Zeitbuchungs-Schaltflächen auf kompaktem iPhone, iPhone und iPad in Hoch- und Querformat, zusätzlich mit großer Schrift. Die Testansicht wird nur in Debug-Builds durch das Testargument `--layout-tests` aktiviert und verwendet keine Backend-Anmeldung.
 
 
+## Spielplatzstandort mit dem Gerät erfassen
+
+In der Spielplatzübersicht und in offenen Spielplatzprüfungen gibt es für bearbeitungsberechtigte Prüfer den Button „Aktuellen Standort übernehmen“. Die Rückfrage erklärt, dass bestehende Koordinaten dauerhaft ersetzt und passende offene Prüfungen aktualisiert werden. Erst nach der Bestätigung wird eine neue Position ermittelt. Auf dem Spielplatz stehen bleiben, bis die Erfolgsmeldung erscheint.
+
+Die Übernahme verlangt Standortzugriff, „Genauer Standort“, eine nach Beginn der Ermittlung gemessene Position mit höchstens 50 Metern Abweichung und eine Internetverbindung zum Speichern. Nach 30 Sekunden ohne passende Position erscheint eine Fehlermeldung. Abbrechen und fehlende Berechtigungen ändern keine Koordinaten. Bei einem Speicherfehler die Prüfungen aktualisieren, um den Serverstand zu prüfen. Nicht synchronisierte Prüfungsdaten bleiben erhalten.
+
+Zuerst das Backend mit `PATCH /api/safety-inspections/<job_id>/playground-coordinates` bereitstellen. Die App zeigt den Button erst an, wenn das Backend einen `coordinate_token` liefert. Zwischenzeitliche Koordinatenänderungen führen zu einem Konflikt; dann die Prüfungen aktualisieren und die Übernahme erneut starten.
+
