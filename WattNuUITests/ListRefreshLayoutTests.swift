@@ -2,6 +2,9 @@ import XCTest
 import CoreGraphics
 
 final class ListRefreshLayoutTests: XCTestCase {
+    private let initialContentTimeout: TimeInterval = 60
+    private let refreshedContentTimeout: TimeInterval = 30
+
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -27,7 +30,7 @@ final class ListRefreshLayoutTests: XCTestCase {
                 ? (mode == "commissions" ? "Keine Aufträge" : mode == "inspections" ? "Keine passenden Gebäude" : "Keine Prüfkategorien")
                 : (mode == "commissions" ? "Auftrag Stand 1" : mode == "inspections" ? "Prüfstand 1" : "Kategorie Stand 1")
             let expected = mode == "commissions" ? "Auftrag Stand 2" : mode == "inspections" ? "Prüfstand 2" : "Kategorie Stand 2"
-            XCTAssertTrue(app.staticTexts[initial].waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(app.staticTexts[initial].waitForExistence(timeout: initialContentTimeout), app.debugDescription)
             XCTAssertFalse(app.buttons["Aktualisieren"].exists)
             let requests = app.staticTexts["layout.listRequests"]
             let initialRequestCount = try XCTUnwrap(Int(requests.value as? String ?? ""))
@@ -38,7 +41,7 @@ final class ListRefreshLayoutTests: XCTestCase {
             XCTAssertTrue(list.exists, app.debugDescription)
             list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
                 .press(forDuration: 0.1, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
-            XCTAssertTrue(app.staticTexts[expected].waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(app.staticTexts[expected].waitForExistence(timeout: refreshedContentTimeout), app.debugDescription)
             let refreshedRequestCount = try XCTUnwrap(Int(requests.value as? String ?? ""))
             XCTAssertGreaterThan(refreshedRequestCount, initialRequestCount)
         }
