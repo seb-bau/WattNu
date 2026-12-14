@@ -2449,6 +2449,11 @@ struct SafetyInspectionPhotoUploadResponse: Decodable {
 }
 
 extension SafetyInspectionResult {
+    func restrictionMessage(for state: String) -> String? {
+        guard state == "not_present", !allowNotPresent else { return nil }
+        return "Für diesen Prüfpunkt ist „Nicht vorhanden“ nicht zugelassen."
+    }
+
     func requiresNote(for state: String) -> Bool {
         ["not_present", "defect_info", "defect_urgent"].contains(state)
     }
@@ -2470,6 +2475,9 @@ extension SafetyInspectionResult {
         for state: String,
         note: String?
     ) -> [String] {
+        if let message = restrictionMessage(for: state) {
+            return [message]
+        }
         switch state {
         case "not_checked":
             return required ? ["Bewertung fehlt."] : []

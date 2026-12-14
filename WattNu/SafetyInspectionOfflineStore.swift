@@ -1693,6 +1693,10 @@ final class SafetyInspectionOfflineStore: ObservableObject {
             }
         }
 
+        if let message = result.restrictionMessage(for: local.state) {
+            throw InspectionOfflineError.message(message)
+        }
+
         let request = InspectionOperationRequest(
             kind: "result",
             jobId: jobId,
@@ -2003,6 +2007,9 @@ final class SafetyInspectionOfflineStore: ObservableObject {
                     local: local,
                     current: remote
                 )
+                guard result.restrictionMessage(for: merged.state) == nil else {
+                    return false
+                }
 
                 operation.request.replacesOperationId =
                     operation.request.operationId
@@ -2295,9 +2302,9 @@ final class SafetyInspectionOfflineStore: ObservableObject {
         let entries = try rows("operation").filter {
             $0.jobId == jobId
         }
-        var versions = Dictionary(
+        var results = Dictionary(
             uniqueKeysWithValues: (serverJob.results ?? []).map {
-                ($0.id, $0.version)
+                ($0.id, $0)
             }
         )
         var filenames: [String] = []
@@ -2316,14 +2323,19 @@ final class SafetyInspectionOfflineStore: ObservableObject {
                 if keepLocal {
                     if operation.request.kind == "result" {
                         guard let resultId = operation.request.resultId,
-                              let version = versions[resultId] else {
+                              var result = results[resultId] else {
                             throw InspectionOfflineError.message(
                                 "Die Prüfpunkte wurden geändert. Bitte die Prüfung im Büro klären."
                             )
                         }
-                        operation.request.version = version
+                        if let state = operation.request.state,
+                           let message = result.restrictionMessage(for: state) {
+                            throw InspectionOfflineError.message(message)
+                        }
+                        operation.request.version = result.version
                         operation.request.operationId = UUID().uuidString.lowercased()
-                        versions[resultId] = version + 1
+                        result.version += 1
+                        results[resultId] = result
                         entry.key = "operation:\(operation.request.operationId)"
                     }
                     operation.error = nil
