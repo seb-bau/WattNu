@@ -89,6 +89,28 @@ struct PlaygroundInspectionTests {
         #expect(encoded?["duration_minutes"] as? Int == 73)
     }
 
+    @Test func notPresentPolicySurvivesOfflineCodingAndControlsChoicesAndCompletion() throws {
+        for allowed in [true, false] {
+            let data = Data("""
+            {"id":7,"public_id":"item-7","position_index":0,"title":"Geländer",
+             "required":true,"allow_not_present":\(allowed),"version":1,"photos":[],
+             "photo_requirements":{"no_defect":false,"not_present":false,"defect_info":false,"defect_urgent":false},
+             "state":"not_present","note":"Kein Geländer am Eingang"}
+            """.utf8)
+            let result = try JSONDecoder().decode(SafetyInspectionResult.self, from: data)
+            var cached = try JSONDecoder().decode(SafetyInspectionResult.self, from: JSONEncoder().encode(result))
+            let choices = SafetyInspectionResultChoice.available(for: cached)
+            #expect(choices.contains(.notPresent) == allowed)
+            #expect(choices.contains(.noDefect))
+            #expect(choices.contains(.urgentDefect))
+            #expect(cached.completionIssues.isEmpty == allowed)
+            #expect(!cached.missingRequirements(for: "not_present", note: nil).isEmpty)
+            #expect(cached.missingRequirements(for: "no_defect", note: nil).isEmpty)
+            cached.excludedReason = "Gerätebestand geändert"
+            #expect(cached.completionIssues.isEmpty)
+        }
+    }
+
     @Test func urgentDefectsAreAnExplicitChoice() {
         #expect(SafetyInspectionResultChoice.allCases.contains(.urgentDefect))
         #expect(SafetyInspectionResultChoice.urgentDefect.rawValue == "defect_urgent")

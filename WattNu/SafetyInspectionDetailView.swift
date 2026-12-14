@@ -6,7 +6,6 @@ struct SafetyInspectionDetailView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var inspections: SafetyInspectionOfflineStore
     @Environment(\.scenePhase) private var scenePhase
-    @ObservedObject private var preferences = UserPreferencesStore.shared
 
     let jobId: Int
 
@@ -564,10 +563,8 @@ struct SafetyInspectionDetailView: View {
                         }
                         .tint(.red)
 
-                        if preferences.showNotPresentInspectionAction {
-                            InspectionNotPresentActionView(resultId: result.id, isAllowed: result.allowNotPresent) {
-                                openEditor(result, state: SafetyInspectionResultChoice.notPresent.rawValue)
-                            }
+                        InspectionNotPresentActionView(resultId: result.id, isAllowed: result.allowNotPresent) {
+                            openEditor(result, state: SafetyInspectionResultChoice.notPresent.rawValue)
                         }
 
                         Button {
@@ -937,7 +934,7 @@ struct SafetyInspectionResultEditorView: View {
                     "Bewertung",
                     selection: $selectedState
                 ) {
-                    ForEach(availableChoices) { choice in
+                    ForEach(SafetyInspectionResultChoice.available(for: result)) { choice in
                         Text(choice.label)
                             .tag(
                                 choice.rawValue
@@ -1072,12 +1069,7 @@ struct SafetyInspectionResultEditorView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(
-                    isSaving
-                    || isUploading
-                    || !deletingPhotoIds.isEmpty
-                    || (selectedState == "not_present" && normalizedText(note) == nil)
-                )
+                .disabled(!canSave)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .background(.bar)
@@ -1246,14 +1238,14 @@ struct SafetyInspectionResultEditorView: View {
         }
     }
 
+    private var canSave: Bool {
+        canEdit && !isSaving && !isUploading && deletingPhotoIds.isEmpty
+            && result.restrictionMessage(for: selectedState) == nil
+            && (selectedState != "not_present" || normalizedText(note) != nil)
+    }
+
     private func saveResult() async {
-        guard canEdit,
-              !isSaving,
-              !isUploading,
-              selectedState != "not_present" || normalizedText(note) != nil,
-              deletingPhotoIds.isEmpty else {
-            return
-        }
+        guard canSave else { return }
 
         isSaving = true
 
@@ -1448,10 +1440,6 @@ struct SafetyInspectionResultEditorView: View {
         }
     }
 
-    private var availableChoices: [SafetyInspectionResultChoice] {
-        SafetyInspectionResultChoice.allCases.filter { result.allowNotPresent || $0 != .notPresent }
-    }
-
     private var isDefectState: Bool {
         selectedState == "defect_info"
         || selectedState == "defect_urgent"
@@ -1554,6 +1542,10 @@ enum SafetyInspectionResultChoice: String, CaseIterable, Identifiable {
     case notPresent = "not_present"
     case defect = "defect_info"
     case urgentDefect = "defect_urgent"
+
+    static func available(for result: SafetyInspectionResult) -> [Self] {
+        allCases.filter { result.restrictionMessage(for: $0.rawValue) == nil }
+    }
 
     var id: String {
         rawValue

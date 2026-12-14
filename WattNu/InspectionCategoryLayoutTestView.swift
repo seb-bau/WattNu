@@ -61,18 +61,14 @@ struct InspectionCategoryLayoutTestView: View {
 }
 
 struct InspectionNotPresentLayoutTestView: View {
-    @State private var showsAction = true
     @State private var isAllowed = false
     @State private var selectionCount = 0
 
     var body: some View {
         Form {
-            Toggle("Direkte Aktion anzeigen", isOn: $showsAction).accessibilityIdentifier("layout.showsNotPresent")
             Toggle("Ergebnis erlaubt", isOn: $isAllowed).accessibilityIdentifier("layout.allowsNotPresent")
-            if showsAction {
-                InspectionNotPresentActionView(resultId: 7, isAllowed: isAllowed) { selectionCount += 1 }
-                    .buttonStyle(.bordered)
-            }
+            InspectionNotPresentActionView(resultId: 7, isAllowed: isAllowed) { selectionCount += 1 }
+                .buttonStyle(.bordered)
             Text("Ausgewählt: \(selectionCount)").accessibilityIdentifier("layout.selectionCount")
         }
     }
