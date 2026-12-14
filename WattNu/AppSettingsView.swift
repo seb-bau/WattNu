@@ -130,7 +130,6 @@ struct AppSettingsView: View {
                 }
 
                 Section {
-                    Toggle("„Nicht vorhanden“ direkt anzeigen", isOn: $preferences.showNotPresentInspectionAction)
                     Toggle("Prüfkategorien als Ordner anzeigen", isOn: $preferences.inspectionCategoriesAsFolders)
                         .accessibilityIdentifier("inspection.categoryFolders")
                     Button {
@@ -151,7 +150,7 @@ struct AppSettingsView: View {
                 } header: {
                     Text("Prüfungen")
                 } footer: {
-                    Text("Die direkte Aktion wird bei noch nicht bewerteten Prüfpunkten angezeigt. Sperrt die Prüfvorlage dieses Ergebnis, erscheint ein Hinweis. Die Ordneransicht zeigt zuerst die Prüfkategorien und danach deren Prüfungen. Symbole werden einmalig gespeichert und nur auf Wunsch neu eingelesen. Die Auswahl gilt für Ihren Benutzer auf diesem Gerät.")
+                    Text("Die Ordneransicht zeigt zuerst die Prüfkategorien und danach deren Prüfungen. Symbole werden einmalig gespeichert und nur auf Wunsch neu eingelesen. Die Auswahl gilt für Ihren Benutzer auf diesem Gerät.")
                 }
 
                 Section("Darstellung") {

@@ -42,24 +42,22 @@ final class InspectionCategoryLayoutTests: XCTestCase {
     }
 
     @MainActor
-    func testNotPresentRestrictionIsVisibleAndDirectActionCanBeToggled() throws {
+    func testNotPresentActionIsOnlyVisibleWhenAllowedByTheTemplate() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--inspection-action-tests"]
         app.launch()
         let action = app.buttons["inspection.notPresent.7"]
-        XCTAssertTrue(action.waitForExistence(timeout: 10))
-        XCTAssertFalse(action.isEnabled)
-        XCTAssertTrue(app.staticTexts["Von der Prüfvorlage nicht zugelassen."].exists)
-        toggleSwitch("layout.showsNotPresent", in: app)
+        XCTAssertTrue(app.switches["layout.allowsNotPresent"].waitForExistence(timeout: 10))
+        XCTAssertFalse(action.exists)
+        XCTAssertFalse(app.staticTexts["Von der Prüfvorlage nicht zugelassen."].exists)
+        toggleSwitch("layout.allowsNotPresent", in: app)
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        XCTAssertTrue(action.isEnabled)
+        action.tap()
+        XCTAssertTrue(app.staticTexts["Ausgewählt: 1"].waitForExistence(timeout: 5))
+        toggleSwitch("layout.allowsNotPresent", in: app)
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: action)
         XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 5), .completed, app.debugDescription)
-        toggleSwitch("layout.showsNotPresent", in: app)
-        XCTAssertTrue(action.waitForExistence(timeout: 5))
-        toggleSwitch("layout.allowsNotPresent", in: app)
-        XCTAssertTrue(action.isEnabled)
-        XCTAssertFalse(app.staticTexts["Von der Prüfvorlage nicht zugelassen."].exists)
-        action.tap()
-        XCTAssertTrue(app.staticTexts["Ausgewählt: 1"].exists)
     }
 
     @MainActor

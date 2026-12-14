@@ -29,14 +29,12 @@ struct UserPreferencesTests {
         store.values.inspectionTemplateId = 20
         store.values.lastCraftActivityId = 7
         store.values.lastFreeTimeTaskId = 70
-        store.showNotPresentInspectionAction = true
         store.inspectionCategoriesAsFolders = true
 
         let reopened = UserPreferencesStore(defaults: defaults)
         reopened.activate(baseURL: url, userId: 1)
 
         #expect(reopened.values == store.values)
-        #expect(reopened.showNotPresentInspectionAction)
         #expect(reopened.inspectionCategoriesAsFolders)
         #expect(reopened.commissionOwnerFilter == .user(42))
         #expect(reopened.commissionSortMode == .newestFirst)
@@ -119,14 +117,15 @@ struct UserPreferencesTests {
         #expect(store.preferredFreeTimeTask(in: []) == nil)
     }
 
-    @Test func olderSavedPreferencesKeepTheirValuesAndDefaultToOwnRelatedOrders() throws {
+    @Test(arguments: [false, true])
+    func olderSavedPreferencesKeepTheirValuesAndDefaultToOwnRelatedOrders(previousVisibility: Bool) throws {
         var saved = SavedUserPreferences()
         saved.commissionSearch = "Heizung"
         saved.lastCraftActivityId = 7
         let data = try JSONEncoder().encode(saved)
         var payload = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         payload.removeValue(forKey: "relatedCommissions")
-        payload.removeValue(forKey: "showNotPresentInspectionAction")
+        payload["showNotPresentInspectionAction"] = previousVisibility
         payload.removeValue(forKey: "inspectionCategoriesAsFolders")
         let restored = try JSONDecoder().decode(SavedUserPreferences.self, from: JSONSerialization.data(withJSONObject: payload))
         let store = UserPreferencesStore()
@@ -134,8 +133,10 @@ struct UserPreferencesTests {
         #expect(store.values.commissionSearch == "Heizung")
         #expect(store.values.lastCraftActivityId == 7)
         #expect(store.relatedCommissionVisibility == .mine)
-        #expect(!store.showNotPresentInspectionAction)
         #expect(!store.inspectionCategoriesAsFolders)
+        let updatedData = try JSONEncoder().encode(restored)
+        let updated = try #require(JSONSerialization.jsonObject(with: updatedData) as? [String: Any])
+        #expect(!updated.keys.contains("showNotPresentInspectionAction"))
     }
 }
 

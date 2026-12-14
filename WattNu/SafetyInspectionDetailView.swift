@@ -6,7 +6,6 @@ struct SafetyInspectionDetailView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var inspections: SafetyInspectionOfflineStore
     @Environment(\.scenePhase) private var scenePhase
-    @ObservedObject private var preferences = UserPreferencesStore.shared
 
     let jobId: Int
 
@@ -564,10 +563,8 @@ struct SafetyInspectionDetailView: View {
                         }
                         .tint(.red)
 
-                        if preferences.showNotPresentInspectionAction {
-                            InspectionNotPresentActionView(resultId: result.id, isAllowed: result.allowNotPresent) {
-                                openEditor(result, state: SafetyInspectionResultChoice.notPresent.rawValue)
-                            }
+                        InspectionNotPresentActionView(resultId: result.id, isAllowed: result.allowNotPresent) {
+                            openEditor(result, state: SafetyInspectionResultChoice.notPresent.rawValue)
                         }
 
                         Button {
