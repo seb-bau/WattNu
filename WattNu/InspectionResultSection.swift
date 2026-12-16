@@ -51,6 +51,10 @@ struct InspectionResultSection: Identifiable {
         }
     }
 
+    var requiresNotPresentNote: Bool {
+        notPresentCandidates.contains { $0.requiresNote(for: "not_present") }
+    }
+
     var remainingCount: Int {
         results.filter {
             $0.excludedReason == nil && ($0.state == "not_checked" || !$0.completionIssues.isEmpty)

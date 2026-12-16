@@ -572,7 +572,7 @@ struct SafetyInspectionDetailView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), spacing: 8)], spacing: 8) {
                         Button {
                             Task {
-                                await markWithoutDefect(result)
+                                await markResult(result, as: .noDefect)
                             }
                         } label: {
                             Text("Kein Mangel")
@@ -603,7 +603,9 @@ struct SafetyInspectionDetailView: View {
                         .tint(.red)
 
                         InspectionNotPresentActionView(resultId: result.id, isAllowed: result.allowNotPresent) {
-                            openEditor(result, state: SafetyInspectionResultChoice.notPresent.rawValue)
+                            Task {
+                                await markResult(result, as: .notPresent)
+                            }
                         }
 
                         Button {
@@ -740,8 +742,9 @@ struct SafetyInspectionDetailView: View {
         )
     }
 
-    private func markWithoutDefect(
-        _ result: SafetyInspectionResult
+    private func markResult(
+        _ result: SafetyInspectionResult,
+        as choice: SafetyInspectionResultChoice
     ) async {
         guard !isCompleting,
               !savingResultIds.contains(result.id),
@@ -750,7 +753,13 @@ struct SafetyInspectionDetailView: View {
               let current = currentJob.results?.first(
                 where: { $0.id == result.id }
               ),
-              current.state == "not_checked" else {
+              current.state == "not_checked", current.excludedReason == nil,
+              current.restrictionMessage(for: choice.rawValue) == nil else {
+            return
+        }
+
+        if choice == .notPresent && !current.missingRequirements(for: choice.rawValue, note: nil).isEmpty {
+            openEditor(current, state: choice.rawValue)
             return
         }
 
@@ -762,7 +771,7 @@ struct SafetyInspectionDetailView: View {
                 .updateSafetyInspectionResult(
                     jobId: jobId,
                     resultId: current.id,
-                    state: "no_defect",
+                    state: choice.rawValue,
                     note: current.note,
                     immediateAction: current.immediateAction,
                     version: current.version,
@@ -840,9 +849,13 @@ private struct BlockReasonView: View {
                 } header: {
                     Text(section.results.first?.equipmentLabel ?? "")
                 }
-                Section("Gemeinsame Begründung") {
-                    TextField("Begründung (Pflichtfeld)", text: $reason, axis: .vertical)
-                        .lineLimit(3...6)
+                if section.requiresNotPresentNote {
+                    Section("Gemeinsame Begründung") {
+                        TextField("Begründung (Pflichtfeld)", text: $reason, axis: .vertical)
+                            .lineLimit(3...6)
+                        Text("Die Begründung wird nur bei den Prüfpunkten ergänzt, die sie verlangen.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .navigationTitle("Alle nicht vorhanden")
@@ -853,7 +866,7 @@ private struct BlockReasonView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Übernehmen") { confirm(reason) }
-                        .disabled(reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(section.requiresNotPresentNote && reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
@@ -1323,7 +1336,7 @@ struct SafetyInspectionResultEditorView: View {
     private var canSave: Bool {
         canEdit && !isSaving && !isUploading && deletingPhotoIds.isEmpty
             && result.restrictionMessage(for: selectedState) == nil
-            && (selectedState != "not_present" || normalizedText(note) != nil)
+            && (selectedState != "not_present" || !result.requiresNote(for: selectedState) || normalizedText(note) != nil)
     }
 
     private func saveResult() async {

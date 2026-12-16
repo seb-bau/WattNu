@@ -84,7 +84,34 @@ struct InspectionListRefreshTests {
         }
     }
 
-    @Test func sharedBlockKeepsEquipmentAndOrdinarySectionsSeparateOffline() async throws {
+    @Test func ordinaryInspectionCanFinishOfflineWithoutANotPresentNote() async throws {
+        try await withClient { client, backend in
+            let job = try InspectionCategoryLayoutFixtures.jobs()[0]
+            let data = try JSONEncoder().encode(job)
+            var item = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            item["results"] = [[
+                "id": 7, "public_id": "item-7", "position_index": 0, "title": "Prüfpunkt",
+                "required": true, "allow_not_present": true, "require_not_present_note": false,
+                "photo_requirements": ["no_defect": false, "not_present": false, "defect_info": false, "defect_urgent": false],
+                "state": "not_checked", "version": 1, "photos": []
+            ] as [String: Any]]
+            backend.inspectionDetails = try JSONSerialization.data(withJSONObject: ["items": [item], "unavailable_ids": []])
+            let loaded = try await client.fetchSafetyInspection(id: job.id)
+            #expect(loaded.playground == nil)
+            backend.connectionError = URLError(.notConnectedToInternet)
+            let store = try #require(client.safetyInspectionStore)
+            let updated = try store.saveResult(
+                jobId: job.id, resultId: 7, state: "not_present", note: nil, immediateAction: nil, version: 1
+            )
+            #expect(updated.note == nil)
+            #expect(updated.completionIssues.isEmpty)
+            let completed = try await client.completeSafetyInspection(jobId: job.id, overallNote: nil, durationMinutes: 10)
+            #expect(completed.isTerminal)
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func sharedBlockKeepsEquipmentAndOrdinarySectionsSeparateOffline(needsReason: Bool) async throws {
         try await withClient { client, backend in
             var job = try InspectionCategoryLayoutFixtures.jobs()[0]
             job.results = try (1...9).map { id in
@@ -93,6 +120,7 @@ struct InspectionListRefreshTests {
                     "title": "Punkt \(id)", "section_key": id <= 2 ? "a" : "b",
                     "equipment_id": id == 8 ? 2 : 1, "equipment_label": "Typ",
                     "required": true, "allow_not_present": id != 3, "version": 1, "photos": [],
+                    "require_not_present_note": id == 1 ? false : (id == 2 || id == 7 ? needsReason : true),
                     "photo_requirements": ["no_defect": false, "not_present": id == 4, "defect_info": false, "defect_urgent": false],
                     "state": id == 5 ? "defect_info" : "not_checked"
                 ]
@@ -123,18 +151,22 @@ struct InspectionListRefreshTests {
             #expect(sections.map(\.results.count) == [7, 1, 1])
             let section = try #require(sections.first)
             #expect(section.notPresentCandidates.map(\.id) == [1, 2, 7])
-            #expect(throws: InspectionOfflineError.self) {
-                try store.markBlockNotPresent(jobId: job.id, section: section, reason: "  ")
+            #expect(section.requiresNotPresentNote == needsReason)
+            if needsReason {
+                #expect(throws: InspectionOfflineError.self) {
+                    try store.markBlockNotPresent(jobId: job.id, section: section, reason: "  ")
+                }
+                #expect(store.pendingCount == 0)
             }
-            #expect(store.pendingCount == 0)
-            try store.markBlockNotPresent(jobId: job.id, section: section, reason: " Grund ")
+            try store.markBlockNotPresent(jobId: job.id, section: section, reason: needsReason ? " Grund " : "")
             let cached = try #require(try store.cachedJob(job.id))
             let results = try #require(cached.results)
             #expect(results.filter { $0.state == "not_present" }.map(\.id) == [1, 2, 7])
-            #expect(results[0].note == "Grund")
+            #expect(results[0].note == nil)
+            #expect(results[1].note == (needsReason ? "Grund" : nil))
             #expect(results[4].state == "defect_info")
             #expect(results[4].note == "Befund")
-            #expect(results[6].note == "Hinweis\nGrund")
+            #expect(results[6].note == (needsReason ? "Hinweis\nGrund" : "Hinweis"))
             #expect(InspectionResultSection.sections(for: cached).first?.remainingCount == 2)
             #expect(throws: InspectionOfflineError.self) {
                 try store.markBlockNotPresent(jobId: job.id, section: section, reason: "Erneut")

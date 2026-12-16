@@ -1653,9 +1653,6 @@ final class SafetyInspectionOfflineStore: ObservableObject {
 
     func markBlockNotPresent(jobId: Int, section: InspectionResultSection, reason: String) throws {
         let reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !reason.isEmpty else {
-            throw InspectionOfflineError.message("Bitte eine Begründung angeben.")
-        }
         let job = try editableJob(jobId)
         guard job.playground != nil, !job.isTerminal, let key = section.blockKey,
               let current = InspectionResultSection.sections(for: job).first(where: {
@@ -1667,14 +1664,20 @@ final class SafetyInspectionOfflineStore: ObservableObject {
         guard !candidates.isEmpty, candidates == section.notPresentCandidates else {
             throw InspectionOfflineError.message("Die offenen Prüfpunkte haben sich geändert. Bitte erneut prüfen.")
         }
+        guard !current.requiresNotPresentNote || !reason.isEmpty else {
+            throw InspectionOfflineError.message("Bitte eine Begründung angeben.")
+        }
         let updates = candidates.map { result in
-            let note = [InspectionResultSnapshot(result).note, reason].compactMap { $0 }.joined(separator: "\n")
+            let snapshot = InspectionResultSnapshot(result)
+            let note = result.requiresNote(for: "not_present")
+                ? [snapshot.note, reason].compactMap { $0 }.joined(separator: "\n")
+                : result.note
             return InspectionPendingOperation(
                 request: InspectionOperationRequest(
                     kind: "result", jobId: jobId, resultId: result.id, state: "not_present",
                     note: note, immediateAction: result.immediateAction, version: result.version
                 ),
-                baseResult: InspectionResultSnapshot(result)
+                baseResult: snapshot
             )
         }
         try enqueue(updates, jobId: jobId)

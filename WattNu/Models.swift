@@ -2281,6 +2281,7 @@ struct SafetyInspectionResult: Codable, Identifiable, Hashable {
     let helpText: String?
     let required: Bool
     let allowNotPresent: Bool
+    var requireNotPresentNote: Bool? = nil
     let photoRequirements: SafetyInspectionPhotoRequirements
     var state: String
     var note: String?
@@ -2312,6 +2313,7 @@ struct SafetyInspectionResult: Codable, Identifiable, Hashable {
         case helpText = "help_text"
         case required
         case allowNotPresent = "allow_not_present"
+        case requireNotPresentNote = "require_not_present_note"
         case photoRequirements = "photo_requirements"
         case state
         case note
@@ -2480,7 +2482,8 @@ extension SafetyInspectionResult {
     }
 
     func requiresNote(for state: String) -> Bool {
-        ["not_present", "defect_info", "defect_urgent"].contains(state)
+        if state == "not_present" { return requireNotPresentNote ?? true }
+        return state == "defect_info" || state == "defect_urgent"
     }
 
     func requiresPhoto(for state: String) -> Bool {
