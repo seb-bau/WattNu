@@ -25,7 +25,7 @@ concurrency:
 jobs:
   build:
     name: App und Testpakete bauen
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -52,7 +52,7 @@ jobs:
             -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -enableCodeCoverage NO CODE_SIGNING_ALLOWED=NO \
-            ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO build-for-testing \
+            ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO build-for-testing \
             2>&1 | tee "$RUNNER_TEMP/build.log"
       - name: Testpakete mit Dateirechten archivieren
         timeout-minutes: 3
@@ -80,7 +80,7 @@ jobs:
   tests:
     name: Tests (${{ matrix.label }})
     needs: build
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 32
     strategy:
       fail-fast: false
@@ -172,7 +172,7 @@ jobs:
               ;;
           esac
           xcodebuild -xctestrun "$TEST_RUN_FILE" \
-            -destination "platform=iOS Simulator,arch=x86_64,id=$SIMULATOR_ID" \
+            -destination "platform=iOS Simulator,arch=$(uname -m),id=$SIMULATOR_ID" \
             -destination-timeout 300 -resultBundlePath "$RUNNER_TEMP/Tests.xcresult" \
             "$@" -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240 \
