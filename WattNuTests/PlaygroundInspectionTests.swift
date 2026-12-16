@@ -133,11 +133,28 @@ struct PlaygroundInspectionTests {
             #expect(choices.contains(.noDefect))
             #expect(choices.contains(.urgentDefect))
             #expect(cached.completionIssues.isEmpty == allowed)
+            #expect(cached.requiresNote(for: "not_present"))
             #expect(!cached.missingRequirements(for: "not_present", note: nil).isEmpty)
             #expect(cached.missingRequirements(for: "no_defect", note: nil).isEmpty)
             cached.excludedReason = "Gerätebestand geändert"
             #expect(cached.completionIssues.isEmpty)
         }
+    }
+
+    @Test(arguments: [true, false])
+    func optionalNotPresentNoteKeepsPhotoAndDefectRequirements(requiresPhoto: Bool) throws {
+        let data = Data("""
+        {"id":7,"public_id":"item-7","position_index":0,"title":"Prüfpunkt",
+         "required":true,"allow_not_present":true,"require_not_present_note":false,"version":1,"photos":[],
+         "photo_requirements":{"no_defect":false,"not_present":\(requiresPhoto),"defect_info":false,"defect_urgent":false},
+         "state":"not_present"}
+        """.utf8)
+        let result = try JSONDecoder().decode(SafetyInspectionResult.self, from: data)
+        let cached = try JSONDecoder().decode(SafetyInspectionResult.self, from: JSONEncoder().encode(result))
+        #expect(!cached.requiresNote(for: "not_present"))
+        #expect(cached.completionIssues == (requiresPhoto ? ["Pflichtfoto fehlt."] : []))
+        #expect(cached.requiresNote(for: "defect_info"))
+        #expect(cached.requiresNote(for: "defect_urgent"))
     }
 
     @Test func urgentDefectsAreAnExplicitChoice() {

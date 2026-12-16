@@ -2281,6 +2281,7 @@ struct SafetyInspectionResult: Codable, Identifiable, Hashable {
     let helpText: String?
     let required: Bool
     let allowNotPresent: Bool
+    var requireNotPresentNote: Bool? = nil
     let photoRequirements: SafetyInspectionPhotoRequirements
     var state: String
     var note: String?
@@ -2293,12 +2294,14 @@ struct SafetyInspectionResult: Codable, Identifiable, Hashable {
     let updatedAt: String?
     var equipmentId: Int? = nil
     var equipmentLabel: String? = nil
+    var playgroundBlock: PlaygroundInspectionBlock? = nil
     var excludedReason: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
         case equipmentId = "equipment_id"
         case equipmentLabel = "equipment_label"
+        case playgroundBlock = "playground_block"
         case excludedReason = "excluded_reason"
         case publicId = "public_id"
         case positionIndex = "position_index"
@@ -2310,6 +2313,7 @@ struct SafetyInspectionResult: Codable, Identifiable, Hashable {
         case helpText = "help_text"
         case required
         case allowNotPresent = "allow_not_present"
+        case requireNotPresentNote = "require_not_present_note"
         case photoRequirements = "photo_requirements"
         case state
         case note
@@ -2478,7 +2482,8 @@ extension SafetyInspectionResult {
     }
 
     func requiresNote(for state: String) -> Bool {
-        ["not_present", "defect_info", "defect_urgent"].contains(state)
+        if state == "not_present" { return requireNotPresentNote ?? true }
+        return state == "defect_info" || state == "defect_urgent"
     }
 
     func requiresPhoto(for state: String) -> Bool {
@@ -2589,6 +2594,7 @@ struct PlaygroundInspectionSummary: Codable, Hashable {
     var replacementJobId: Int? = nil
     var replacesJobIds: [Int]? = nil
     let inspectionKind: String?
+    var inspectionKindLabel: String? = nil
     let supplements: [PlaygroundInspectionSupplement]
     let hasPendingSupplements: Bool
     var coordinateToken: String? = nil
@@ -2600,6 +2606,7 @@ struct PlaygroundInspectionSummary: Codable, Hashable {
         case replacementJobId = "replacement_job_id"
         case replacesJobIds = "replaces_job_ids"
         case inspectionKind = "inspection_kind"
+        case inspectionKindLabel = "inspection_kind_label"
         case hasPendingSupplements = "has_pending_supplements"
         case coordinateToken = "coordinate_token"
     }
