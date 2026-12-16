@@ -54,6 +54,35 @@ struct PlaygroundInspectionTests {
         #expect(legacy.replacesJobIds == nil)
     }
 
+    @Test func durationSuggestionTracksRefreshesUntilTheUserEditsOrClearsIt() {
+        var input = InspectionDurationInput()
+        #expect(input.text.isEmpty)
+        #expect(input.minutes == nil)
+        input.suggestedMinutes = 35
+        #expect(input.text == "35")
+        input.suggestedMinutes = 45
+        #expect(input.minutes == 45)
+        input.text = "38"
+        input.suggestedMinutes = 50
+        #expect(input.minutes == 38)
+        input.text = ""
+        input.suggestedMinutes = 35
+        #expect(input.text.isEmpty)
+        #expect(input.minutes == nil)
+    }
+
+    @Test func durationRequiresWholeMinutesWithOrWithoutASuggestion() {
+        var input = InspectionDurationInput()
+        for value in ["", " ", "0", "-1", "1.5", "2,5", "1441", "neun"] {
+            input.text = value
+            #expect(input.minutes == nil)
+        }
+        input.text = " 1 "
+        #expect(input.minutes == 1)
+        input.text = "1440"
+        #expect(input.minutes == 1440)
+    }
+
     @Test func offlineCompletionCarriesTheInspectedScopeVersion() throws {
         let request = InspectionOperationRequest(kind: "complete", jobId: 7, scopeVersion: 3, durationMinutes: 73)
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]

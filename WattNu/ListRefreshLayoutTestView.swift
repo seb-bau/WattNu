@@ -82,6 +82,7 @@ final class ListRefreshTestBackend: ObservableObject {
     @Published private(set) var userRequests = 0
     @Published var dataRevision: Int?
     var connectionError: URLError?
+    var inspectionDetails: Data?
     private var startsEmpty = false
 
     func reset(startsEmpty: Bool = false) {
@@ -90,6 +91,7 @@ final class ListRefreshTestBackend: ObservableObject {
         userRequests = 0
         dataRevision = nil
         connectionError = nil
+        inspectionDetails = nil
         self.startsEmpty = startsEmpty
     }
 
@@ -117,6 +119,8 @@ final class ListRefreshTestBackend: ObservableObject {
                 item["template"] = template
                 items = [item]
             }
+        } else if path == "/api/safety-inspections/offline-details", let inspectionDetails {
+            return inspectionDetails
         } else if path == "/api/commissions/users" || path == "/api/safety-inspections/users" {
             userRequests += 1
             var item = try user()

@@ -1272,7 +1272,7 @@ final class APIClient {
     func completeSafetyInspectionRemote(
         jobId: Int,
         overallNote: String?,
-        durationMinutes: Int? = nil
+        durationMinutes: Int
     ) async throws -> SafetyInspectionJob {
         try requireToken()
 
@@ -1680,7 +1680,7 @@ extension APIClient {
     }
 
     func completeSafetyInspection(
-        jobId: Int, overallNote: String?, durationMinutes: Int? = nil
+        jobId: Int, overallNote: String?, durationMinutes: Int
     ) async throws -> SafetyInspectionJob {
         if let safetyInspectionStore {
             return try safetyInspectionStore.complete(

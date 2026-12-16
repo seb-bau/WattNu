@@ -504,12 +504,21 @@ struct CommissionPreparationTests {
         #expect(fixture.store.snapshot.suspendedPreparationKeys?.isEmpty != false)
     }
 
+    @Test(arguments: ["canceled", "Canceled", "cancelled", "Cancelled"])
+    func canceledOrderLabelsAreGerman(status: String) throws {
+        let data = try CommissionOfflineJSON.data(listCommission(8, status: status))
+        let order = try JSONDecoder().decode(Commission.self, from: data)
+        #expect(order.localStatusLabel == "Storniert")
+    }
+
     @Test func canceledOrdersRemainAvailableInAllStatusAndTheirOwnFilter() throws {
         let resource = try listResource([listCommission(8, status: "canceled"), listCommission(10, status: "open")], scope: "mine")
         let fixture = try fixture(dates: [], resources: [resource])
         defer { fixture.close() }
         #expect(try fixture.store.cachedCommissions(scope: .mine, status: .all, userId: nil)?.map(\.id) == [8, 10])
-        #expect(try fixture.store.cachedCommissions(scope: .mine, status: .canceled, userId: nil)?.map(\.id) == [8])
+        let canceled = try fixture.store.cachedCommissions(scope: .mine, status: .canceled, userId: nil)
+        #expect(canceled?.map(\.id) == [8])
+        #expect(canceled?.first?.localStatusLabel == "Storniert")
         #expect(try fixture.store.cachedCommissions(scope: .mine, status: .active, userId: nil)?.map(\.id) == [10])
         #expect(CommissionStatusFilter.canceled.apiFilter == .canceled)
         #expect(CommissionStatusFilter.canceled.label == "Storniert")
