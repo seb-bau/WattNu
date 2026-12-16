@@ -1609,21 +1609,25 @@ final class SafetyInspectionOfflineStore: ObservableObject {
     }
 
     private func enqueue(_ operation: InspectionPendingOperation) throws {
+        try enqueue([operation], jobId: operation.request.jobId)
+    }
+
+    private func enqueue(_ operations: [InspectionPendingOperation], jobId: Int) throws {
         let context = try database()
         let existing = try rows("operation").last?.createdAt.timeIntervalSince1970 ?? 0
-        let createdAt = Date(timeIntervalSince1970: max(
-            Date().timeIntervalSince1970, existing + 0.000001
-        ))
+        let start = max(Date().timeIntervalSince1970, existing + 0.000001)
         try transaction {
-            context.insert(InspectionOfflineRow(
-                key: "operation:\(operation.request.operationId)",
-                kind: "operation",
-                jobId: operation.request.jobId,
-                data: try encoder.encode(operation),
-                createdAt: createdAt
-            ))
+            for (index, operation) in operations.enumerated() {
+                context.insert(InspectionOfflineRow(
+                    key: "operation:\(operation.request.operationId)",
+                    kind: "operation",
+                    jobId: jobId,
+                    data: try encoder.encode(operation),
+                    createdAt: Date(timeIntervalSince1970: start + Double(index) * 0.000001)
+                ))
+            }
         }
-        jobRevisions[operation.request.jobId, default: 0] += 1
+        jobRevisions[jobId, default: 0] += 1
         changed()
         requestSync()
     }
@@ -1645,6 +1649,35 @@ final class SafetyInspectionOfflineStore: ObservableObject {
             )
         }
         return job
+    }
+
+    func markBlockNotPresent(jobId: Int, section: InspectionResultSection, reason: String) throws {
+        let reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !reason.isEmpty else {
+            throw InspectionOfflineError.message("Bitte eine Begründung angeben.")
+        }
+        let job = try editableJob(jobId)
+        guard job.playground != nil, !job.isTerminal, let key = section.blockKey,
+              let current = InspectionResultSection.sections(for: job).first(where: {
+                  $0.id == section.id && $0.blockKey == key && $0.equipmentId == section.equipmentId
+              }) else {
+            throw InspectionOfflineError.message("Die Vorlage ist nicht mehr verfügbar.")
+        }
+        let candidates = current.notPresentCandidates
+        guard !candidates.isEmpty, candidates == section.notPresentCandidates else {
+            throw InspectionOfflineError.message("Die offenen Prüfpunkte haben sich geändert. Bitte erneut prüfen.")
+        }
+        let updates = candidates.map { result in
+            let note = [InspectionResultSnapshot(result).note, reason].compactMap { $0 }.joined(separator: "\n")
+            return InspectionPendingOperation(
+                request: InspectionOperationRequest(
+                    kind: "result", jobId: jobId, resultId: result.id, state: "not_present",
+                    note: note, immediateAction: result.immediateAction, version: result.version
+                ),
+                baseResult: InspectionResultSnapshot(result)
+            )
+        }
+        try enqueue(updates, jobId: jobId)
     }
 
     func saveResult(

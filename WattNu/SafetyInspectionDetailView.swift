@@ -22,6 +22,8 @@ struct SafetyInspectionDetailView: View {
     @State private var completionReviewPresented = false
     @State private var loadRevision = 0
     @State private var contactsPresented = false
+    @State private var expandedBlocks: Set<Int> = []
+    @State private var pendingBlock: InspectionResultSection?
 
     var body: some View {
         Group {
@@ -141,6 +143,9 @@ struct SafetyInspectionDetailView: View {
                         }
                         Section("Prüfumfang") {
                             Text(playground.name)
+                            if let label = playground.inspectionKindLabel {
+                                LabeledContent("Prüfart", value: label)
+                            }
                             if let replacementId = playground.replacementJobId {
                                 NavigationLink("Neue Prüfung \(replacementId) öffnen") {
                                     AnyView(SafetyInspectionDetailView(jobId: replacementId))
@@ -167,14 +172,7 @@ struct SafetyInspectionDetailView: View {
                             }
                         }
                     }
-                    ForEach(resultSections(job.results ?? [])) { section in
-                        Section(section.title) {
-                            ForEach(section.results) { result in
-                                resultRow(result, job: job)
-                            }
-                        }
-                        .textCase(nil)
-                    }
+                    inspectionSections(job)
 
                     if job.canEdit {
                         Section("Abschluss") {
@@ -241,6 +239,19 @@ struct SafetyInspectionDetailView: View {
         }
         .sheet(isPresented: $completionReviewPresented) {
             completionReview
+        }
+        .sheet(item: $pendingBlock) { section in
+            BlockReasonView(section: section) { reason in
+                do {
+                    try inspections.markBlockNotPresent(jobId: jobId, section: section, reason: reason)
+                    if let updated = try inspections.cachedJob(jobId) {
+                        acceptJob(updated)
+                    }
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+                pendingBlock = nil
+            }
         }
         .sheet(isPresented: $contactsPresented) {
             NavigationStack {
@@ -421,33 +432,62 @@ struct SafetyInspectionDetailView: View {
         }
     }
     
-    private struct ResultSection: Identifiable {
-        let id: Int
-        let key: String?
-        let title: String
-        var results: [SafetyInspectionResult]
-    }
-
-    private func resultSections(_ results: [SafetyInspectionResult]) -> [ResultSection] {
-        var sections: [ResultSection] = []
-        let orderedResults = results.sorted {
-            if $0.positionIndex == $1.positionIndex { return $0.id < $1.id }
-            return $0.positionIndex < $1.positionIndex
-        }
-        for result in orderedResults {
-            if let lastIndex = sections.indices.last,
-               sections[lastIndex].key == result.sectionKey {
-                sections[lastIndex].results.append(result)
+    private func inspectionSections(_ job: SafetyInspectionJob) -> some View {
+        ForEach(InspectionResultSection.sections(for: job)) { section in
+            if section.blockKey != nil {
+                blockSection(section, job: job)
             } else {
-                sections.append(ResultSection(
-                    id: result.id,
-                    key: result.sectionKey,
-                    title: result.sectionTitle ?? "Prüfpunkte",
-                    results: [result]
-                ))
+                Section(section.title) {
+                    ForEach(section.results) { result in
+                        resultRow(result, job: job)
+                    }
+                }
+                .textCase(nil)
             }
         }
-        return sections
+    }
+
+    private func blockSection(_ section: InspectionResultSection, job: SafetyInspectionJob) -> some View {
+        let expanded = expandedBlocks.contains(section.id)
+        let remaining = section.remainingCount
+        return Section {
+            Button {
+                if expanded {
+                    expandedBlocks.remove(section.id)
+                } else {
+                    expandedBlocks.insert(section.id)
+                }
+            } label: {
+                HStack {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    Text(section.title).font(.headline)
+                    Spacer()
+                    Text(remaining == 0 ? "Erledigt" : "\(remaining) offen")
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .accessibilityValue(expanded ? "Ausgeklappt" : "Eingeklappt")
+            if expanded {
+                if job.canEdit && !section.notPresentCandidates.isEmpty {
+                    Button("Alle nicht vorhanden") {
+                        pendingBlock = section
+                    }
+                    .disabled(isLoading || isCompleting || !savingResultIds.isEmpty)
+                }
+                ForEach(section.results.indices, id: \.self) { index in
+                    let result = section.results[index]
+                    if let heading = result.playgroundBlock?.heading,
+                       index == 0 || section.results[index - 1].sectionKey != result.sectionKey {
+                        Text(heading).font(.subheadline.bold())
+                    }
+                    resultRow(result, job: job)
+                }
+            }
+        } header: {
+            Text(section.results.first?.equipmentLabel ?? "")
+        }
+        .textCase(nil)
     }
 
     private func updateCachedResult(_ result: SafetyInspectionResult) {
@@ -778,6 +818,45 @@ struct SafetyInspectionDetailView: View {
         return normalized.isEmpty
         ? nil
         : normalized
+    }
+}
+
+private struct BlockReasonView: View {
+    let section: InspectionResultSection
+    let confirm: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var reason = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(section.title).font(.headline)
+                    Text("Als „Nicht vorhanden“ markieren: \(section.notPresentCandidates.count) offene Prüfpunkte.")
+                    if section.notPresentCandidates.count < section.openResults.count {
+                        Text("Punkte mit fehlendem Pflichtfoto oder ohne diese Antwortmöglichkeit bleiben offen.")
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text(section.results.first?.equipmentLabel ?? "")
+                }
+                Section("Gemeinsame Begründung") {
+                    TextField("Begründung (Pflichtfeld)", text: $reason, axis: .vertical)
+                        .lineLimit(3...6)
+                }
+            }
+            .navigationTitle("Alle nicht vorhanden")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Übernehmen") { confirm(reason) }
+                        .disabled(reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
     }
 }
 
