@@ -1790,16 +1790,12 @@ final class SafetyInspectionOfflineStore: ObservableObject {
     func complete(
         jobId: Int,
         note: String?,
-        durationMinutes: Int? = nil
+        durationMinutes: Int
     ) throws -> SafetyInspectionJob {
         let job = try editableJob(jobId)
 
-        if job.template.requiresDuration == true {
-            guard let durationMinutes, (1...1440).contains(durationMinutes) else {
-                throw InspectionOfflineError.message("Bitte die tatsächliche Prüfzeit in ganzen Minuten zwischen 1 und 1440 eingeben.")
-            }
-        } else if durationMinutes != nil {
-            throw InspectionOfflineError.message("Dieser Prüfdetailplan verwendet keine tatsächliche Prüfzeit. Bitte die Prüfung neu laden.")
+        guard InspectionDurationInput.validMinutes.contains(durationMinutes) else {
+            throw InspectionOfflineError.message(InspectionDurationInput.validationMessage)
         }
 
         guard let results = job.results, !results.isEmpty else {
@@ -1889,6 +1885,7 @@ final class SafetyInspectionOfflineStore: ObservableObject {
             job.isTerminal = true
             job.overallNote = request.overallNote
             job.durationMinutes = request.durationMinutes
+            job.suggestedDurationMinutes = nil
             return
         }
         guard var results = job.results,

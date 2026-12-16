@@ -11,11 +11,11 @@ struct SafetyInspectionDetailView: View {
 
     @State private var job: SafetyInspectionJob?
     @State private var overallNote = ""
-    @State private var durationText = ""
+    @State private var duration = InspectionDurationInput()
     @State private var storedOverallNote = ""
     @State private var isLoading = false
     @State private var isCompleting = false
-    @State private var completionConfirmationPresented = false
+    @State private var completionMinutes: Int?
     @State private var errorMessage: String?
     @State private var savingResultIds: Set<Int> = []
     @State private var editorTarget: ResultEditorTarget?
@@ -178,15 +178,17 @@ struct SafetyInspectionDetailView: View {
 
                     if job.canEdit {
                         Section("Abschluss") {
-                            if job.template.requiresDuration == true {
-                                TextField("Benötigte Zeit in Minuten", text: $durationText)
+                            LabeledContent("Prüfzeit (Minuten)") {
+                                TextField("Pflichtfeld", text: $duration.text)
+                                    .multilineTextAlignment(.trailing)
                                     .keyboardType(.numberPad)
                                     .disabled(isCompleting)
+                                    .accessibilityLabel("Prüfzeit in Minuten")
                                     .accessibilityIdentifier("inspection.durationMinutes")
-                                Text("Bitte die gesamte benötigte Prüfzeit zwischen 1 und 1440 Minuten eingeben. Sie wird Ihrer Zeiterfassung gutgeschrieben.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
                             }
+                            Text("Geben Sie die gesamte Prüfzeit in ganzen Minuten ein (1 bis 1440). Eine vorgeschlagene Zeit können Sie ändern.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                             TextField(
                                 "Gesamthinweis",
                                 text: $overallNote,
@@ -284,22 +286,23 @@ struct SafetyInspectionDetailView: View {
         }
         .confirmationDialog(
             "Prüfung abschließen?",
-            isPresented: $completionConfirmationPresented,
-            titleVisibility: .visible
-        ) {
+            isPresented: Binding(
+                get: { completionMinutes != nil },
+                set: { if !$0 { completionMinutes = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: completionMinutes
+        ) { minutes in
             Button("Prüfung abschließen") {
                 Task {
-                    await completeJob()
+                    await completeJob(durationMinutes: minutes)
                 }
             }
 
             Button("Abbrechen", role: .cancel) {
             }
-        } message: {
-            Text(
-                "Nach dem Abschluss können die "
-                + "Prüfpunkte nicht mehr verändert werden."
-            )
+        } message: { minutes in
+            Text("Es werden \(minutes) Min. gebucht. Nach dem Abschluss können die Prüfpunkte nicht mehr verändert werden.")
         }
         .alert(
             "Fehler",
@@ -369,6 +372,11 @@ struct SafetyInspectionDetailView: View {
     }
 
     private func acceptJob(_ value: SafetyInspectionJob) {
+        if job?.id != value.id {
+            duration = InspectionDurationInput()
+            completionMinutes = nil
+        }
+        duration.suggestedMinutes = value.suggestedDurationMinutes
         let savedNote = value.overallNote ?? ""
         if overallNote == storedOverallNote {
             overallNote = savedNote
@@ -377,7 +385,7 @@ struct SafetyInspectionDetailView: View {
         job = value
     }
 
-    private func completeJob() async {
+    private func completeJob(durationMinutes: Int) async {
         guard !isCompleting, savingResultIds.isEmpty else { return }
 
         do {
@@ -395,15 +403,6 @@ struct SafetyInspectionDetailView: View {
             guard incompleteResults.isEmpty else {
                 completionReviewPresented = true
                 return
-            }
-
-            let durationMinutes = current.template.requiresDuration == true
-                ? Int(durationText.trimmingCharacters(in: .whitespacesAndNewlines)) : nil
-            if current.template.requiresDuration == true {
-                guard let durationMinutes, (1...1440).contains(durationMinutes) else {
-                    errorMessage = "Bitte die tatsächliche Prüfzeit in ganzen Minuten zwischen 1 und 1440 eingeben."
-                    return
-                }
             }
 
             isCompleting = true
@@ -751,11 +750,15 @@ struct SafetyInspectionDetailView: View {
                 return
             }
 
-            if incompleteResults.isEmpty {
-                completionConfirmationPresented = true
-            } else {
+            guard incompleteResults.isEmpty else {
                 completionReviewPresented = true
+                return
             }
+            guard let minutes = duration.minutes else {
+                errorMessage = InspectionDurationInput.validationMessage
+                return
+            }
+            completionMinutes = minutes
         } catch {
             errorMessage = error.localizedDescription
         }

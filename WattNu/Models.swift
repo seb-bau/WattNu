@@ -554,7 +554,7 @@ struct Commission: Codable, Identifiable, Hashable {
     }
 
     var localStatusLabel: String {
-        switch localStatus {
+        switch localStatus.lowercased() {
         case "recorded":
             return "Ausstehend"
         case "waiting_for_acceptance":
@@ -569,6 +569,8 @@ struct Commission: Codable, Identifiable, Hashable {
             return "Mieterbelastung prüfen"
         case "done":
             return "Abgeschlossen"
+        case "canceled", "cancelled":
+            return CommissionStatusFilter.canceled.label
         case "deleted":
             return "Gelöscht"
         default:
@@ -2071,6 +2073,7 @@ struct SafetyInspectionJob: Codable, Identifiable, Hashable {
     var visit: SafetyInspectionVisit? = nil
     var playground: PlaygroundInspectionSummary? = nil
     var durationMinutes: Int? = nil
+    var suggestedDurationMinutes: Int? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -2103,6 +2106,7 @@ struct SafetyInspectionJob: Codable, Identifiable, Hashable {
         case visit
         case playground
         case durationMinutes = "duration_minutes"
+        case suggestedDurationMinutes = "suggested_duration_minutes"
     }
 
     var statusLabel: String {
@@ -2431,10 +2435,29 @@ struct SafetyInspectionResultUpdateRequest: Encodable {
     }
 }
 
+struct InspectionDurationInput {
+    static let validMinutes = 1...1440
+    static let validationMessage = "Bitte die Prüfzeit in ganzen Minuten zwischen 1 und 1440 eingeben."
+
+    private var editedText: String?
+    var suggestedMinutes: Int?
+
+    var text: String {
+        get { editedText ?? suggestedMinutes.map { String($0) } ?? "" }
+        set { editedText = newValue }
+    }
+
+    var minutes: Int? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let minutes = Int(value), Self.validMinutes.contains(minutes) else { return nil }
+        return minutes
+    }
+}
+
 struct SafetyInspectionCompletionRequest: Encodable {
     let overallNote: String?
     var scopeVersion: Int? = nil
-    var durationMinutes: Int? = nil
+    let durationMinutes: Int
 
     enum CodingKeys: String, CodingKey {
         case overallNote = "overall_note"
