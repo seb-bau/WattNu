@@ -23,76 +23,10 @@ concurrency:
   group: ios-tests-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  build:
-    name: App und Testpakete bauen
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - name: Xcode auswählen
-        timeout-minutes: 1
-        run: |
-          sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
-          xcodebuild -version
-      - name: Swift-Pakete zwischenspeichern
-        timeout-minutes: 5
-        continue-on-error: true
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: ${{ runner.temp }}/DerivedData/SourcePackages
-          key: ${{ runner.os }}-${{ runner.arch }}-xcode-26.2-spm-${{ hashFiles('WattNu.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved')
-            }}
-      - name: App und Tests einmal bauen
-        timeout-minutes: 15
-        run: |
-          set -o pipefail
-          xcodebuild -project WattNu.xcodeproj -scheme WattNu \
-            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-            -enableCodeCoverage NO CODE_SIGNING_ALLOWED=NO \
-            ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO build-for-testing \
-            2>&1 | tee "$RUNNER_TEMP/build.log"
-      - name: Testpakete mit Dateirechten archivieren
-        timeout-minutes: 3
-        run: |
-          COPYFILE_DISABLE=1 tar -czhf "$RUNNER_TEMP/ios-test-products.tar.gz" -C "$RUNNER_TEMP/DerivedData/Build" Products
-      - name: Testpakete bereitstellen
-        timeout-minutes: 5
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: ios-test-products-${{ github.run_id }}
-          path: ${{ runner.temp }}/ios-test-products.tar.gz
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 3
-          overwrite: true
-      - name: Build-Protokoll bereitstellen
-        if: failure()
-        timeout-minutes: 2
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: ios-build-log-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/build.log
-          if-no-files-found: ignore
-          retention-days: 7
-  tests:
-    name: Tests (${{ matrix.label }})
-    needs: build
+  ios-tests:
+    name: iOS prüfen (tablet)
     runs-on: macos-26
     timeout-minutes: 32
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        include:
-          - suite: logic
-            label: Fachlogik und iPad-Listen
-          - suite: ipad
-            label: iPad-Bedienung
-    env:
-      TEST_SUITE: ${{ matrix.suite }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -122,30 +56,35 @@ jobs:
           )
           echo "SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
           xcrun simctl boot "$SIMULATOR_ID" > "$RUNNER_TEMP/simulator.log" 2>&1 || true
-      - name: Gemeinsame Testpakete laden
+      - name: Swift-Pakete zwischenspeichern
         timeout-minutes: 5
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        continue-on-error: true
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
-          name: ios-test-products-${{ github.run_id }}
-          path: ${{ runner.temp }}/TestBuild
-      - name: Testpakete entpacken
-        timeout-minutes: 2
+          path: ${{ runner.temp }}/DerivedData/SourcePackages
+          key: ${{ runner.os }}-${{ runner.arch }}-xcode-26.2-spm-${{ hashFiles('WattNu.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved')
+            }}
+      - name: App und Tests einmal bauen
+        timeout-minutes: 15
         run: |
-          tar -xzf "$RUNNER_TEMP/TestBuild/ios-test-products.tar.gz" -C "$RUNNER_TEMP/TestBuild"
+          set -o pipefail
+          xcodebuild -project WattNu.xcodeproj -scheme WattNu \
+            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -enableCodeCoverage NO CODE_SIGNING_ALLOWED=NO \
+            ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO build-for-testing \
+            2>&1 | tee "$RUNNER_TEMP/build.log"
       - name: Simulator vorbereiten
-        timeout-minutes: 10
+        id: prepare
+        timeout-minutes: 8
         run: |
           set -o pipefail
           xcrun simctl bootstatus "$SIMULATOR_ID" -b 2>&1 | tee -a "$RUNNER_TEMP/simulator.log"
-          APP_PATH="$RUNNER_TEMP/TestBuild/Products/Debug-iphonesimulator/WattNu.app"
+          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/WattNu.app"
           APP_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP_PATH/Info.plist")
           xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
           xcrun simctl privacy "$SIMULATOR_ID" grant location "$APP_BUNDLE_ID"
-      - name: Ausgewählte Tests ausführen
-        timeout-minutes: 18
-        run: |
-          set -o pipefail
-          TEST_RUN_FILE=$(python3 - "$RUNNER_TEMP/TestBuild/Products" <<'PY'
+          TEST_RUN_FILE=$(python3 - "$RUNNER_TEMP/DerivedData/Build/Products" <<'PY'
           import pathlib
           import sys
 
@@ -155,29 +94,36 @@ jobs:
           print(files[0])
           PY
           )
-          case "$TEST_SUITE" in
-            logic)
-              set -- -only-testing:WattNuTests \
-                -only-testing:WattNuUITests/InspectionCategoryLayoutTests \
-                -only-testing:WattNuUITests/ListRefreshLayoutTests \
-                -only-testing:WattNuUITests/OrderMapLayoutTests
-              ;;
-            ipad)
-              set -- -only-testing:WattNuUITests/MobileLayoutTests \
-                -only-testing:WattNuUITests/PlaygroundLocationTests \
-                -only-testing:WattNuUITests/CommissionDetailTabsTests
-              ;;
-            *)
-              exit 2
-              ;;
-          esac
+          echo "TEST_RUN_FILE=$TEST_RUN_FILE" >> "$GITHUB_ENV"
+      - name: Fachlogik prüfen
+        timeout-minutes: 7
+        run: |
+          set -o pipefail
           xcodebuild -xctestrun "$TEST_RUN_FILE" \
             -destination "platform=iOS Simulator,arch=$(uname -m),id=$SIMULATOR_ID" \
-            -destination-timeout 300 -resultBundlePath "$RUNNER_TEMP/Tests.xcresult" \
-            "$@" -parallel-testing-enabled NO \
+            -destination-timeout 300 -resultBundlePath "$RUNNER_TEMP/Fachlogik.xcresult" \
+            -only-testing:WattNuTests -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240 \
             test-without-building \
-            2>&1 | tee "$RUNNER_TEMP/test.log"
+            2>&1 | tee "$RUNNER_TEMP/logic.log"
+      - name: iPad-Bedienung prüfen
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        timeout-minutes: 18
+        run: |
+          set -o pipefail
+          xcodebuild -xctestrun "$TEST_RUN_FILE" \
+            -destination "platform=iOS Simulator,arch=$(uname -m),id=$SIMULATOR_ID" \
+            -destination-timeout 300 -resultBundlePath "$RUNNER_TEMP/iPad.xcresult" \
+            -only-testing:WattNuUITests/InspectionCategoryLayoutTests \
+            -only-testing:WattNuUITests/ListRefreshLayoutTests \
+            -only-testing:WattNuUITests/OrderMapLayoutTests \
+            -only-testing:WattNuUITests/MobileLayoutTests \
+            -only-testing:WattNuUITests/PlaygroundLocationTests \
+            -only-testing:WattNuUITests/CommissionDetailTabsTests \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240 \
+            test-without-building \
+            2>&1 | tee "$RUNNER_TEMP/ipad.log"
       - name: Testergebnis auswerten
         if: ${{ !cancelled() }}
         timeout-minutes: 2
@@ -234,7 +180,7 @@ jobs:
         timeout-minutes: 3
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ios-diagnostics-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ios-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/*.xcresult
             ${{ runner.temp }}/ios-test-diagnostics
@@ -243,22 +189,3 @@ jobs:
           if-no-files-found: ignore
           compression-level: 1
           retention-days: 7
-  ios-tests:
-    name: iOS prüfen (tablet)
-    needs:
-      - build
-      - tests
-    if: ${{ always() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    env:
-      BUILD_RESULT: ${{ needs.build.result }}
-      TEST_RESULT: ${{ needs.tests.result }}
-    steps:
-      - name: Alle Prüfergebnisse bestätigen
-        run: |
-          if [ "$BUILD_RESULT" != "success" ] || [ "$TEST_RESULT" != "success" ]; then
-            echo "Mindestens ein Prüfschritt war nicht erfolgreich."
-            exit 1
-          fi
-          echo "Build, Fachlogik und iPad-Prüfung sind erfolgreich."
