@@ -45,7 +45,7 @@ struct InspectionListRefreshTests {
             let job = try InspectionCategoryLayoutFixtures.jobs()[0]
             #expect(job.suggestedDurationMinutes == nil)
             let data = try JSONEncoder().encode(job)
-            var item = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            var item = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
             item["template"] = ["id": 1, "name": "Prüfplan", "version": 1, "requires_duration": requiresDuration]
             let suggestion: Int? = hasSuggestion ? 45 : nil
             if let suggestion {
@@ -65,7 +65,7 @@ struct InspectionListRefreshTests {
             #expect(loaded.durationMinutes == nil)
             backend.connectionError = URLError(.notConnectedToInternet)
             let store = try #require(client.safetyInspectionStore)
-            let cached = try #require(store.cachedJob(job.id))
+            let cached = try #require(try store.cachedJob(job.id))
             var input = InspectionDurationInput()
             input.suggestedMinutes = cached.suggestedDurationMinutes
             #expect(input.minutes == suggestion)
