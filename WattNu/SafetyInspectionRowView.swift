@@ -65,6 +65,12 @@ struct SafetyInspectionRowView: View {
                 )
                 .foregroundStyle(.secondary)
 
+                if !job.isTerminal, let notice = job.playground?.requirementsNotice {
+                    Label("Prüfvorgaben geändert", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                        .accessibilityHint(Text(notice))
+                }
+
                 if job.progress.defectCount > 0 {
                     Label(
                         "\(job.progress.defectCount) Mängel",
