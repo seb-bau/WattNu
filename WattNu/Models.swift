@@ -86,8 +86,6 @@ enum AppPushEvent: String, CaseIterable, Identifiable {
     case appointmentRejected = "appointment_rejected"
     case commissionPriorityRaised = "commission_priority_raised"
     case newProcessInfo = "new_process_info"
-    case newSafetyInspection = "new_safety_inspection"
-    case changedSafetyInspection = "changed_safety_inspection"
     case urgentSafetyDefect = "urgent_safety_defect"
 
     var id: String { rawValue }
@@ -104,10 +102,6 @@ enum AppPushEvent: String, CaseIterable, Identifiable {
             return "Auftragspriorität erhöht"
         case .newProcessInfo:
             return "Neue Zusatzinformationen"
-        case .newSafetyInspection:
-            return "Neue Prüfaufträge"
-        case .changedSafetyInspection:
-            return "Geänderte Prüfaufträge"
         case .urgentSafetyDefect:
             return "Dringende Mängel"
         }
@@ -125,9 +119,14 @@ struct PushPreferences: Codable, Equatable {
         case events
     }
 
+    var availableEvents: [AppPushEvent] {
+        guard let events else { return AppPushEvent.allCases }
+        return AppPushEvent.allCases.filter { events[$0.rawValue] != nil }
+    }
+
     func isEnabled(_ event: AppPushEvent) -> Bool {
-        if let enabled = events?[event.rawValue] {
-            return enabled
+        if let events {
+            return events[event.rawValue] ?? false
         }
 
         switch event {
@@ -141,7 +140,10 @@ struct PushPreferences: Codable, Equatable {
     }
 
     func updating(_ event: AppPushEvent, enabled: Bool) -> PushPreferences {
-        var updatedEvents = events ?? [:]
+        guard availableEvents.contains(event) else { return self }
+        var updatedEvents = events ?? Dictionary(
+            uniqueKeysWithValues: AppPushEvent.allCases.map { ($0.rawValue, isEnabled($0)) }
+        )
         updatedEvents[event.rawValue] = enabled
 
         return PushPreferences(

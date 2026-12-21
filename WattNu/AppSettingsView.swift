@@ -48,7 +48,7 @@ struct AppSettingsView: View {
                     if session.isPushPreferencesLoading && session.pushPreferences == nil {
                         ProgressView("Einstellungen werden geladen …")
                     } else {
-                        ForEach(AppPushEvent.allCases) { event in
+                        ForEach(session.pushPreferences?.availableEvents ?? []) { event in
                             Toggle(
                                 event.title,
                                 isOn: pushPreferenceBinding(for: event)
@@ -309,7 +309,7 @@ struct AppSettingsView: View {
     ) -> Binding<Bool> {
         Binding(
             get: {
-                session.pushPreferences?.isEnabled(event) ?? true
+                session.pushPreferences?.isEnabled(event) ?? false
             },
             set: { enabled in
                 Task {
