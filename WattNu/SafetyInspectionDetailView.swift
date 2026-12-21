@@ -146,6 +146,11 @@ struct SafetyInspectionDetailView: View {
                             if let label = playground.inspectionKindLabel {
                                 LabeledContent("Prüfart", value: label)
                             }
+                            if !job.isTerminal, let notice = playground.requirementsNotice {
+                                Label(notice, systemImage: "exclamationmark.triangle")
+                                    .foregroundStyle(.orange)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                             if let replacementId = playground.replacementJobId {
                                 NavigationLink("Neue Prüfung \(replacementId) öffnen") {
                                     AnyView(SafetyInspectionDetailView(jobId: replacementId))

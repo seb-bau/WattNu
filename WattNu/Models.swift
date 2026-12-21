@@ -2597,6 +2597,7 @@ struct PlaygroundInspectionSummary: Codable, Hashable {
     var replacesJobIds: [Int]? = nil
     let inspectionKind: String?
     var inspectionKindLabel: String? = nil
+    var requirementsNotice: String? = nil
     let supplements: [PlaygroundInspectionSupplement]
     let hasPendingSupplements: Bool
     var coordinateToken: String? = nil
@@ -2609,6 +2610,7 @@ struct PlaygroundInspectionSummary: Codable, Hashable {
         case replacesJobIds = "replaces_job_ids"
         case inspectionKind = "inspection_kind"
         case inspectionKindLabel = "inspection_kind_label"
+        case requirementsNotice = "requirements_notice"
         case hasPendingSupplements = "has_pending_supplements"
         case coordinateToken = "coordinate_token"
     }
