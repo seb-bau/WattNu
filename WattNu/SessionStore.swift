@@ -353,7 +353,8 @@ final class SessionStore: ObservableObject {
         guard isAuthenticated,
               !isPushPreferencesSaving,
               !isPushPreferencesLoading,
-              let previousPreferences = pushPreferences else {
+              let previousPreferences = pushPreferences,
+              previousPreferences.availableEvents.contains(event) else {
             return
         }
 

@@ -19,6 +19,12 @@ Die App fragt `GET /api/commissions/<id>/contacts?contact_format=2` ab. Die opti
 
 Das Backend muss für neue Favoriten zunächst aktualisiert und mit `flask db upgrade` migriert werden. Bereits installierte ältere Apps erhalten ohne App-Update einen Texthinweis über ihre bestehenden Rollen- und Kommentarfelder, sobald sie die Kontakte neu laden. Die Wählfelder enthalten weiterhin ausschließlich die Rufnummern.
 
+## Push-Einstellungen
+
+Neue und geänderte Prüfaufträge werden nicht mehr als Push-Optionen angeboten. Dringende Sicherheitsmängel bleiben konfigurierbar. Die App zeigt von ihren bekannten Mitteilungstypen nur die Schlüssel an, die das Backend mit `GET /api/push/preferences` im Objekt `events` zurückgibt. Ein vorhandener Wert `false` bleibt als ausgeschalteter Schalter sichtbar; fehlende Schlüssel werden ausgeblendet und können nicht aktiviert werden. Unbekannte oder entfernte Mitteilungstypen werden ignoriert. Liefert ein älteres Backend noch kein `events`-Objekt, gelten weiterhin die bisherigen Standardwerte für die verbleibenden Mitteilungstypen.
+
+Die zugehörige Backend-Änderung ist [datlaeuft PR #162](https://github.com/seb-bau/datlaeuft/pull/162). Das Backend unterbindet den Versand auch für bereits installierte ältere Apps. Damit die beiden Schalter in WattNu verschwinden, muss zusätzlich diese App-Version verteilt werden; ältere Apps bauen die Liste noch statisch auf.
+
 ## Urheberrecht und Nutzung
 
 Copyright (c) 2026 Sebastian Bauhaus. Alle Rechte vorbehalten.
