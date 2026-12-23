@@ -29,7 +29,7 @@ struct CommissionMapView: View {
         commissions: [Commission]? = nil,
         safetyInspections: [SafetyInspectionJob]? = nil,
         inspectionSelectionLabel: String? = nil,
-        initialDisplayMode: MapDisplayMode = .both,
+        initialDisplayMode: MapDisplayMode = .all,
         initialMapPoints: [MapPoint] = [],
         loadsRemoteData: Bool = true
     ) {
@@ -138,15 +138,19 @@ struct CommissionMapView: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("map.displayMode")
                 HStack(spacing: 16) {
-                    Label("Aufträge: \(content.counts.commissions)", systemImage: "wrench.and.screwdriver.fill")
-                        .foregroundStyle(.blue)
-                        .accessibilityIdentifier("map.commissionCount")
-                    Label("Prüfungen: \(content.counts.inspections)", systemImage: "checklist")
-                        .foregroundStyle(.orange)
-                        .accessibilityIdentifier("map.inspectionCount")
+                    if displayMode.showsCommissions {
+                        Label("Aufträge: \(content.counts.commissions)", systemImage: "wrench.and.screwdriver.fill")
+                            .foregroundStyle(.blue)
+                            .accessibilityIdentifier("map.commissionCount")
+                    }
+                    if displayMode.showsInspections {
+                        Label("Prüfungen: \(content.counts.inspections)", systemImage: "checklist")
+                            .foregroundStyle(.orange)
+                            .accessibilityIdentifier("map.inspectionCount")
+                    }
                 }
                 .font(.caption)
-                if displayMode != .commissions {
+                if displayMode.showsInspections {
                     Text("Prüfungen: \(inspectionFilterLabel)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -168,7 +172,7 @@ struct CommissionMapView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if let mapPointsError {
+            if displayMode.showsMapPoints, let mapPointsError {
                 VStack(spacing: 4) {
                     Text(mapPointsError).font(.caption)
                     Button("Kartenpunkte erneut laden") { Task { await loadMapPoints() } }
