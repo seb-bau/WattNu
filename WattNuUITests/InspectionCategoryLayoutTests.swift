@@ -46,12 +46,18 @@ final class InspectionCategoryLayoutTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--list-refresh-tests", "--inspections", "--inspection-navigation"]
         app.launch()
+        let options = app.buttons["layout.inspectionOptions"]
+        XCTAssertTrue(options.waitForExistence(timeout: 10), app.debugDescription)
+        options.tap()
+        toggleSwitch("inspection.expandAllBlocks", in: app)
+        app.buttons["Fertig"].tap()
         let building = app.staticTexts["Pumpenweg 2"]
         XCTAssertTrue(building.waitForExistence(timeout: 10), app.debugDescription)
         building.tap()
         let second = app.staticTexts["Zweite Kontrolle"]
         XCTAssertTrue(second.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Prüfplan Pumpen"].exists)
+        XCTAssertTrue(app.buttons["inspection.visit.building:2"].exists)
         app.staticTexts["Haus / Allgemeinbereiche"].tap()
         XCTAssertTrue(second.waitForNonExistence(timeout: 5), app.debugDescription)
         app.navigationBars.buttons.firstMatch.tap()
@@ -66,14 +72,14 @@ final class InspectionCategoryLayoutTests: XCTestCase {
         XCTAssertEqual(app.staticTexts.matching(identifier: "A · Doppel-Schaukel").count, 1)
         XCTAssertEqual(wood.value as? String, "Eingeklappt")
         wood.tap()
-        let blockAction = app.buttons["Alle nicht vorhanden"]
+        let blockAction = app.buttons["inspection.blockNotPresent.1"]
         scrollTo(blockAction, in: app)
         blockAction.tap()
         let apply = app.buttons["Übernehmen"]
-        XCTAssertTrue(apply.waitForExistence(timeout: 5))
-        XCTAssertTrue(apply.isEnabled)
+        XCTAssertTrue(app.staticTexts["2 von 3 Prüfpunkten bewertet"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(wood.value as? String, "Eingeklappt")
+        XCTAssertFalse(apply.exists)
         XCTAssertFalse(app.descendants(matching: .any)["inspection.notPresentReason"].exists)
-        app.buttons["Abbrechen"].tap()
 
         let device = app.buttons["inspection.equipmentNotPresent.1"]
         XCTAssertTrue(device.waitForExistence(timeout: 5))
@@ -92,6 +98,62 @@ final class InspectionCategoryLayoutTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["3 von 3 Prüfpunkten bewertet"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(building.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testInspectionOptionsHideVisitActionsAndExpandBlocksIndependently() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--list-refresh-tests", "--inspections", "--inspection-navigation"]
+        app.launch()
+        let options = app.buttons["layout.inspectionOptions"]
+        XCTAssertTrue(options.waitForExistence(timeout: 10), app.debugDescription)
+        options.tap()
+        XCTAssertTrue(app.switches["inspection.categoryFolders"].waitForExistence(timeout: 5))
+        toggleSwitch("inspection.showVisitActions", in: app)
+        app.buttons["Fertig"].tap()
+
+        let building = app.staticTexts["Pumpenweg 2"]
+        XCTAssertTrue(building.waitForExistence(timeout: 5))
+        building.tap()
+        XCTAssertTrue(app.staticTexts["Zweite Kontrolle"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["inspection.visit.building:2"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
+
+        let playground = app.staticTexts["Spielplatz Nord"].firstMatch
+        XCTAssertTrue(playground.waitForExistence(timeout: 5))
+        playground.tap()
+        let wood = app.buttons["inspection.block.1"]
+        let steel = app.buttons["inspection.block.2"]
+        XCTAssertTrue(wood.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.buttons["inspection.visit.playground:1"].exists)
+        XCTAssertEqual(wood.value as? String, "Ausgeklappt")
+        let woodAction = app.buttons["inspection.blockNotPresent.1"]
+        scrollTo(woodAction, in: app)
+        woodAction.tap()
+        XCTAssertTrue(woodAction.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(wood.value as? String, "Eingeklappt")
+        scrollTo(steel, in: app)
+        XCTAssertEqual(steel.value as? String, "Ausgeklappt")
+        let steelAction = app.buttons["inspection.blockNotPresent.2"]
+        scrollTo(steelAction, in: app)
+        steelAction.tap()
+        let reason = app.descendants(matching: .any)["inspection.notPresentReason"].firstMatch
+        XCTAssertTrue(reason.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Übernehmen"].isEnabled)
+        app.buttons["Abbrechen"].tap()
+        XCTAssertTrue(reason.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(steelAction.waitForExistence(timeout: 5))
+        XCTAssertEqual(steel.value as? String, "Ausgeklappt")
+        steelAction.tap()
+        XCTAssertTrue(reason.waitForExistence(timeout: 5))
+        reason.tap()
+        reason.typeText("Abgebaut")
+        app.buttons["Übernehmen"].tap()
+        XCTAssertTrue(reason.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(steel.waitForExistence(timeout: 5))
+        XCTAssertTrue(steelAction.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(steel.value as? String, "Eingeklappt")
+        XCTAssertEqual(wood.value as? String, "Eingeklappt")
     }
 
     @MainActor

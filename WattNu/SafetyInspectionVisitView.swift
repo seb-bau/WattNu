@@ -102,6 +102,7 @@ struct InspectionVisitBadge: View {
 
 struct InspectionVisitActions: View {
     @EnvironmentObject private var inspections: SafetyInspectionOfflineStore
+    @ObservedObject private var preferences = UserPreferencesStore.shared
     let jobs: [SafetyInspectionJob]
     let title: String
 
@@ -109,7 +110,7 @@ struct InspectionVisitActions: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        if let first = jobs.first {
+        if preferences.showInspectionVisitActions, let first = jobs.first {
             ToolbarActionsMenu(
                 title: "Besuch / Wiedervorlage", identifier: "inspection.visit.\(first.inspectionAreaId)",
                 actions: actions, showsTitle: true, systemImage: "calendar.badge.clock"

@@ -8,6 +8,7 @@ struct ListRefreshLayoutTestView: View {
     @StateObject private var location = LocationStore()
     @ObservedObject private var backend = ListRefreshTestBackend.shared
     @State private var isPrepared = false
+    @State private var showsInspectionOptions = false
 
     var body: some View {
         Group {
@@ -33,6 +34,16 @@ struct ListRefreshLayoutTestView: View {
                     .accessibilityIdentifier("layout.listRequests")
                     .accessibilityValue("\(count)")
                 Spacer()
+                if backend.inspectionDetails != nil {
+                    Button("Einstellungen") { showsInspectionOptions = true }
+                        .accessibilityIdentifier("layout.inspectionOptions")
+                        .sheet(isPresented: $showsInspectionOptions) {
+                            Form {
+                                Section("Prüfungen") { InspectionDisplayOptions() }
+                                Button("Fertig") { showsInspectionOptions = false }
+                            }
+                        }
+                }
                 Button("Serverdaten ändern") {
                     backend.dataRevision = 2
                 }

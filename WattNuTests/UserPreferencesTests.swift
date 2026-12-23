@@ -30,12 +30,16 @@ struct UserPreferencesTests {
         store.values.lastCraftActivityId = 7
         store.values.lastFreeTimeTaskId = 70
         store.inspectionCategoriesAsFolders = true
+        store.expandAllInspectionBlocks = false
+        store.showInspectionVisitActions = false
 
         let reopened = UserPreferencesStore(defaults: defaults)
         reopened.activate(baseURL: url, userId: 1)
 
         #expect(reopened.values == store.values)
         #expect(reopened.inspectionCategoriesAsFolders)
+        #expect(!reopened.expandAllInspectionBlocks)
+        #expect(!reopened.showInspectionVisitActions)
         #expect(reopened.commissionOwnerFilter == .user(42))
         #expect(reopened.commissionSortMode == .newestFirst)
         #expect(reopened.relatedCommissionVisibility == .all)
@@ -53,14 +57,22 @@ struct UserPreferencesTests {
         store.commissionSortMode = .newestFirst
         store.values.lastCraftActivityId = 7
         store.relatedCommissionVisibility = .hidden
+        store.expandAllInspectionBlocks = false
+        store.showInspectionVisitActions = false
         store.activate(baseURL: firstURL, userId: 2)
+        #expect(store.expandAllInspectionBlocks)
+        #expect(store.showInspectionVisitActions)
         #expect(store.commissionSortMode == .oldestFirst)
         #expect(store.values.lastCraftActivityId == nil)
         #expect(store.relatedCommissionVisibility == .mine)
         store.values.lastCraftActivityId = 8
         store.activate(baseURL: secondURL, userId: 1)
         #expect(store.values.lastCraftActivityId == nil)
+        #expect(store.expandAllInspectionBlocks)
+        #expect(store.showInspectionVisitActions)
         store.activate(baseURL: firstURL, userId: 1)
+        #expect(!store.expandAllInspectionBlocks)
+        #expect(!store.showInspectionVisitActions)
         #expect(store.values.lastCraftActivityId == 7)
         #expect(store.relatedCommissionVisibility == .hidden)
         store.activate(baseURL: firstURL, userId: nil)
@@ -134,6 +146,8 @@ struct UserPreferencesTests {
         #expect(store.values.lastCraftActivityId == 7)
         #expect(store.relatedCommissionVisibility == .mine)
         #expect(!store.inspectionCategoriesAsFolders)
+        #expect(store.expandAllInspectionBlocks)
+        #expect(store.showInspectionVisitActions)
         let updatedData = try JSONEncoder().encode(restored)
         let updated = try #require(JSONSerialization.jsonObject(with: updatedData) as? [String: Any])
         #expect(!updated.keys.contains("showNotPresentInspectionAction"))

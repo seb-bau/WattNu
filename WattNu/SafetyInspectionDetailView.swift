@@ -6,6 +6,7 @@ struct SafetyInspectionDetailView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var inspections: SafetyInspectionOfflineStore
     @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var preferences = UserPreferencesStore.shared
 
     let jobId: Int
     var openedFromBuildingList = false
@@ -23,7 +24,7 @@ struct SafetyInspectionDetailView: View {
     @State private var completionReviewPresented = false
     @State private var loadRevision = 0
     @State private var contactsPresented = false
-    @State private var expandedBlocks: Set<Int> = []
+    @State private var blockExpansionOverrides: [Int: Bool] = [:]
     @State private var pendingNotPresent: InspectionNotPresentTarget?
 
     var body: some View {
@@ -252,16 +253,7 @@ struct SafetyInspectionDetailView: View {
         }
         .sheet(item: $pendingNotPresent) { target in
             InspectionNotPresentView(target: target) { reason, confirmReplacement in
-                do {
-                    try inspections.markNotPresent(
-                        jobId: jobId, target: target, reason: reason, confirmReplacement: confirmReplacement
-                    )
-                    if let updated = try inspections.cachedJob(jobId) {
-                        acceptJob(updated)
-                    }
-                } catch {
-                    errorMessage = error.localizedDescription
-                }
+                applyNotPresent(target, reason: reason, confirmReplacement: confirmReplacement)
                 pendingNotPresent = nil
             }
         }
@@ -297,6 +289,9 @@ struct SafetyInspectionDetailView: View {
             if openedFromBuildingList, let job, job.isOpenInspection, !Task.isCancelled {
                 inspections.prepare([job])
             }
+        }
+        .onChange(of: preferences.expandAllInspectionBlocks) { _, _ in
+            blockExpansionOverrides.removeAll()
         }
         .onChange(of: inspections.revision) { _, _ in
             if let cached = try? inspections.cachedJob(jobId) {
@@ -401,6 +396,7 @@ struct SafetyInspectionDetailView: View {
         if job?.id != value.id {
             duration = InspectionDurationInput()
             completionMinutes = nil
+            blockExpansionOverrides.removeAll()
         }
         duration.suggestedMinutes = value.suggestedDurationMinutes
         let savedNote = value.overallNote ?? ""
@@ -474,16 +470,28 @@ struct SafetyInspectionDetailView: View {
         }
     }
 
+    private func applyNotPresent(_ target: InspectionNotPresentTarget, reason: String, confirmReplacement: Bool) {
+        do {
+            try inspections.markNotPresent(
+                jobId: jobId, target: target, reason: reason, confirmReplacement: confirmReplacement
+            )
+            if let updated = try inspections.cachedJob(jobId) {
+                acceptJob(updated)
+            }
+            if case .block(_, _, let sectionId) = target.id {
+                blockExpansionOverrides[sectionId] = false
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     @ViewBuilder
     private func blockRows(_ section: InspectionResultSection, job: SafetyInspectionJob) -> some View {
-        let expanded = expandedBlocks.contains(section.id)
+        let expanded = blockExpansionOverrides[section.id] ?? preferences.expandAllInspectionBlocks
         let remaining = section.remainingCount
         Button {
-            if expanded {
-                expandedBlocks.remove(section.id)
-            } else {
-                expandedBlocks.insert(section.id)
-            }
+            blockExpansionOverrides[section.id] = !expanded
         } label: {
             HStack {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
@@ -499,9 +507,14 @@ struct SafetyInspectionDetailView: View {
         if expanded {
             if job.canEdit, let target = section.blockTarget, target.canApply {
                 Button(target.actionTitle) {
-                    pendingNotPresent = target
+                    if target.requiresNotPresentNote {
+                        pendingNotPresent = target
+                    } else {
+                        applyNotPresent(target, reason: "", confirmReplacement: false)
+                    }
                 }
                 .disabled(isLoading || isCompleting || !savingResultIds.isEmpty)
+                .accessibilityIdentifier("inspection.blockNotPresent.\(section.id)")
             }
             ForEach(section.results.indices, id: \.self) { index in
                 let result = section.results[index]
