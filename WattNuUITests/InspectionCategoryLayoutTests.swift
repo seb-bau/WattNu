@@ -46,6 +46,11 @@ final class InspectionCategoryLayoutTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--list-refresh-tests", "--inspections", "--inspection-navigation"]
         app.launch()
+        let options = app.buttons["layout.inspectionOptions"]
+        XCTAssertTrue(options.waitForExistence(timeout: 10), app.debugDescription)
+        options.tap()
+        toggleSwitch("inspection.expandAllBlocks", in: app)
+        app.buttons["Fertig"].tap()
         let building = app.staticTexts["Pumpenweg 2"]
         XCTAssertTrue(building.waitForExistence(timeout: 10), app.debugDescription)
         building.tap()
@@ -104,7 +109,6 @@ final class InspectionCategoryLayoutTests: XCTestCase {
         XCTAssertTrue(options.waitForExistence(timeout: 10), app.debugDescription)
         options.tap()
         XCTAssertTrue(app.switches["inspection.categoryFolders"].waitForExistence(timeout: 5))
-        toggleSwitch("inspection.expandAllBlocks", in: app)
         toggleSwitch("inspection.showVisitActions", in: app)
         app.buttons["Fertig"].tap()
 

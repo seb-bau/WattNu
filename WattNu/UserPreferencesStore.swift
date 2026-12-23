@@ -101,7 +101,7 @@ final class UserPreferencesStore: ObservableObject {
     }
 
     var expandAllInspectionBlocks: Bool {
-        get { values.expandAllInspectionBlocks ?? false }
+        get { values.expandAllInspectionBlocks ?? true }
         set { values.expandAllInspectionBlocks = newValue }
     }
 

@@ -14,7 +14,7 @@ In der bisherigen Listenansicht zeigt die Kategorie-Auswahl ebenfalls die Symbol
 
 Unter „Einstellungen → Prüfungen“ stehen die Ordneransicht, die beiden folgenden Schalter und das erneute Einlesen der Kategorie-Symbole zusammen. Die Schalter gelten pro Benutzer und Backend auf diesem Gerät.
 
-- **Alle Prüfbausteine ausklappen** ist zunächst ausgeschaltet. Ist der Schalter aktiv, öffnen sich auch gemeinsame Bausteine beim Aufrufen einer Prüfung. Jeder Baustein lässt sich weiterhin einzeln auf- und zuklappen. Beim Aktualisieren derselben Prüfung bleibt diese Auswahl erhalten.
+- **Alle Prüfbausteine ausklappen** ist standardmäßig eingeschaltet. Beim Öffnen einer Prüfung sind auch gemeinsame Bausteine ausgeklappt. Wer den Schalter ausschaltet, behält diese Auswahl beim nächsten Start. Jeder Baustein lässt sich weiterhin einzeln auf- und zuklappen. Beim Aktualisieren derselben Prüfung bleibt diese Auswahl erhalten.
 - **„Besuch / Wiedervorlage“ anzeigen** ist zunächst eingeschaltet. Ausschalten blendet die gesamte Schaltfläche in der Bereichsliste und in direkt geöffneten Prüfungen aus, einschließlich „Kein Zugang melden“. Vorhandene Vermerke und die Filter bleiben sichtbar.
 
 ## Vom Gebäude zur Prüfung
