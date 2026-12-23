@@ -36,17 +36,13 @@ struct MapPointDetailView: View {
     var body: some View {
         NavigationStack {
             Form {
+                MapNavigationButton(coordinate: point.coordinate)
                 Section {
                     MapPointLogoView(point: point)
                         .frame(width: 72, height: 72)
                     Text(point.title).font(.headline)
                     if let description = point.description, !description.isEmpty {
                         Text(description).textSelection(.enabled)
-                    }
-                }
-                if let url = point.directionsURL {
-                    Link(destination: url) {
-                        Label("Route anzeigen", systemImage: "location.fill")
                     }
                 }
             }

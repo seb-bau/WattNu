@@ -4,6 +4,10 @@ Die gemeinsame Karte für Aufträge und Prüfungen verwendet `MKMapView` mit wie
 
 Blau steht für Aufträge, Orange für Prüfungen und Violett für gemischte Gruppen. Sobald eine enthaltene Prüfung überfällig ist, erscheint die Gruppe rot. Antippen einer Gruppe vergrößert den Bereich. Lassen sich eng benachbarte Positionen nicht weiter auflösen, öffnet sich die Liste der enthaltenen Einträge. Einzelne Positionen öffnen ebenfalls diese Liste mit Zugriff auf Auftrags- und Prüfungsdetails.
 
+„Navigation starten“ steht oben bei jeder Position, auch bei Spielplätzen und separat hinterlegten Kartenpunkten. Mehrere Aufträge und Prüfungen am selben Ort teilen sich eine Schaltfläche. Enthält die Liste verschiedene Positionen, hat jede ihr eigenes Ziel.
+
+Ein Tipp auf die Schaltfläche übergibt Breiten- und Längengrad der Markierung an die unter iOS eingestellte Navigationsapp. Lehnt iOS die Anfrage ab, öffnet WattNu einen Link zu Apple Karten mit demselben Ziel. Ob die Fahrt noch bestätigt werden muss, hängt von der Navigationsapp ab. Das Pfeilsymbol in den Auftragsdetails verwendet weiterhin die Auftragsadresse.
+
 Mit erteilter Standortberechtigung zeigt MapKit den eigenen Standort nativ an. „Eigenen Standort anzeigen“ zentriert die Karte und aktiviert die Standortverfolgung; Verschieben der Karte beendet das automatische Folgen wie bei MapKit üblich. „Alle Kartenpunkte anzeigen“ stellt die Übersicht der gefilterten Einträge und Backend-Kartenpunkte wieder her. Ohne Standortberechtigung bleibt die Karte verwendbar; die Standortschaltfläche führt bei gesperrtem Zugriff zu einem Hinweis mit Zugriff auf die iOS-Einstellungen. Es wird keine Hintergrundberechtigung benötigt. Beim Verlassen oder Inaktivwerden der Karte wird die Standortanzeige beendet.
 
 Backend-Kartenpunkte mit Logos werden separat angezeigt und nicht mit Prüfungen oder Aufträgen gebündelt. Ihre Beschreibung und Routenführung bleiben erreichbar. Logos werden beim Wiederverwenden der Markierungen innerhalb der Kartenansicht zwischengespeichert; der vorhandene benutzergebundene Offline-Speicher bleibt zuständig für den Abruf.

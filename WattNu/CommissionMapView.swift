@@ -313,6 +313,7 @@ private struct OrderMapLocationListView: View {
             List {
                 ForEach(locations) { location in
                     Section(location.title) {
+                        MapNavigationButton(coordinate: location.coordinate)
                         ForEach(location.commissions) { commission in
                             NavigationLink {
                                 CommissionDetailView(commissionId: commission.id)

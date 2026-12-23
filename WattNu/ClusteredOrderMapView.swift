@@ -87,7 +87,7 @@ final class OrderMapMarkerView: MKMarkerAnnotationView {
         } else {
             accessibilityLabel = counts.summary
         }
-        accessibilityHint = isCluster ? "Vergrößert den Kartenbereich oder öffnet die enthaltenen Einträge" : "Öffnet die Einträge an dieser Position"
+        accessibilityHint = isCluster ? "Vergrößert den Kartenbereich oder öffnet die enthaltenen Einträge" : "Öffnet die Einträge und die Navigation zu dieser Position"
         accessibilityIdentifier = isCluster ? "map.cluster" : "map.\(locations.first?.id ?? "location")"
     }
 }
