@@ -21,6 +21,8 @@ Unter „Einstellungen → Prüfungen“ stehen die Ordneransicht, die beiden fo
 
 Ist in der gefilterten Liste genau eine Prüfung für das Gebäude oder den Spielplatz sichtbar, öffnet ein Tipp direkt den Prüfauftrag. Zurück führt direkt in die bisherige Liste. Bei mehreren Prüfungen klappt WattNu den einzigen sichtbaren Bereich automatisch auf. Manuelles Zuklappen bleibt beim Aktualisieren derselben Bereiche erhalten.
 
+Nach dem Abschluss zeigt WattNu drei Sekunden lang „Prüfung abgeschlossen“ mit einem grünen Häkchen. Ist für dasselbe Gebäude oder denselben Spielplatz noch eine Prüfung geplant oder in Bearbeitung, erscheint die Prüfungsauswahl. Das gilt auch bei genau einer verbleibenden Prüfung. Nach der letzten offenen Prüfung führt WattNu zurück zur Gebäude- und Spielplatzauswahl. In der Ordneransicht bleibt die Kategorie geöffnet. Beim Ermitteln der offenen Prüfungen berücksichtigt die App die Zuständigkeit, die Kategorie und den Prüfdetailplan. Die Bestätigung erscheint auch offline, sobald der Abschluss auf dem Gerät gespeichert ist.
+
 ## Spielgeräte prüfen
 
 Jedes Gerät hat eine gemeinsame Überschrift. Darunter stehen die gemeinsamen Bausteine und die gerätespezifischen Prüfpunkte in der vorgesehenen Reihenfolge.

@@ -10,6 +10,7 @@ struct SafetyInspectionDetailView: View {
 
     let jobId: Int
     var openedFromBuildingList = false
+    let onCompletion: (SafetyInspectionJob) -> Void
 
     @State private var job: SafetyInspectionJob?
     @State private var overallNote = ""
@@ -159,17 +160,17 @@ struct SafetyInspectionDetailView: View {
                             }
                             if let replacementId = playground.replacementJobId {
                                 NavigationLink("Neue Prüfung \(replacementId) öffnen") {
-                                    AnyView(SafetyInspectionDetailView(jobId: replacementId))
+                                    relatedInspection(replacementId)
                                 }
                             }
                             ForEach(playground.replacesJobIds ?? [], id: \.self) { previousId in
                                 NavigationLink("Ersetzt Prüfung \(previousId)") {
-                                    AnyView(SafetyInspectionDetailView(jobId: previousId))
+                                    relatedInspection(previousId)
                                 }
                             }
                             if let parentId = playground.parentJobId {
                                 NavigationLink("Ergänzung zu Prüfung \(parentId)") {
-                                    AnyView(SafetyInspectionDetailView(jobId: parentId))
+                                    relatedInspection(parentId)
                                 }
                             }
                             if playground.hasPendingSupplements {
@@ -178,7 +179,7 @@ struct SafetyInspectionDetailView: View {
                             }
                             ForEach(playground.supplements) { supplement in
                                 NavigationLink("Ergänzungsprüfung \(supplement.id)") {
-                                    AnyView(SafetyInspectionDetailView(jobId: supplement.id))
+                                    relatedInspection(supplement.id)
                                 }
                             }
                         }
@@ -229,6 +230,7 @@ struct SafetyInspectionDetailView: View {
                                 || !savingResultIds.isEmpty
                                 || job.results?.isEmpty != false
                             )
+                            .accessibilityIdentifier("inspection.complete")
                         }
                     }
                 }
@@ -392,6 +394,10 @@ struct SafetyInspectionDetailView: View {
         }
     }
 
+    private func relatedInspection(_ id: Int) -> AnyView {
+        AnyView(SafetyInspectionDetailView(jobId: id, onCompletion: onCompletion))
+    }
+
     private func acceptJob(_ value: SafetyInspectionJob) {
         if job?.id != value.id {
             duration = InspectionDurationInput()
@@ -437,7 +443,11 @@ struct SafetyInspectionDetailView: View {
                     durationMinutes: durationMinutes
                 )
 
+            guard completed.id == jobId, SafetyInspectionListFilter.completed.matches(completed) else {
+                throw APIError.invalidResponse
+            }
             acceptJob(completed)
+            onCompletion(completed)
         } catch {
             errorMessage = error.localizedDescription
         }

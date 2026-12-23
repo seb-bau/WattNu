@@ -22,6 +22,7 @@ struct CommissionMapView: View {
     @State private var errorMessage: String?
     @State private var mapPoints: [MapPoint]
     @State private var selection: OrderMapSelection?
+    @State private var completedInspection: SafetyInspectionJob?
     @State private var mapPointsError: String?
     @State private var isLocationAlertPresented = false
 
@@ -163,12 +164,15 @@ struct CommissionMapView: View {
         }
         .navigationTitle("Karte")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $selection) { selection in
+        .sheet(item: $selection, onDismiss: returnAfterCompletion) { selection in
             switch selection {
             case .point(let point):
                 MapPointDetailView(point: point)
             case .locations(let locations):
-                OrderMapLocationListView(locations: locations)
+                OrderMapLocationListView(locations: locations) { job in
+                    completedInspection = job
+                    self.selection = nil
+                }
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -225,6 +229,12 @@ struct CommissionMapView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+    }
+
+    private func returnAfterCompletion() {
+        guard let job = completedInspection else { return }
+        completedInspection = nil
+        navigation.returnAfterCompletingInspection(job, in: inspections)
     }
 
     private func showOwnLocation() {
@@ -311,6 +321,7 @@ private enum OrderMapSelection: Identifiable {
 private struct OrderMapLocationListView: View {
     @Environment(\.dismiss) private var dismiss
     let locations: [OrderMapLocation]
+    let onInspectionCompleted: (SafetyInspectionJob) -> Void
 
     var body: some View {
         NavigationStack {
@@ -327,7 +338,7 @@ private struct OrderMapLocationListView: View {
                         }
                         ForEach(location.safetyInspections) { job in
                             NavigationLink {
-                                SafetyInspectionDetailView(jobId: job.id)
+                                SafetyInspectionDetailView(jobId: job.id, onCompletion: onInspectionCompleted)
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(job.template.name).font(.headline)

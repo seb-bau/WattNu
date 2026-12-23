@@ -1,7 +1,10 @@
 import SwiftUI
 import CoreLocation
+import UIKit
 
 struct SafetyInspectionListView: View {
+    private struct InspectionMapRoute: Hashable {}
+
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var navigation: AppNavigationStore
     @EnvironmentObject private var inspections: SafetyInspectionOfflineStore
@@ -27,7 +30,6 @@ struct SafetyInspectionListView: View {
     @State private var inspectionUsers: [AppUser] = []
     @State private var isSearchVisible = false
     @State private var isFilterPresented = false
-    @State private var isMapPresented = false
     @State private var isLoading = false
     @State private var isLoadingUsers = false
     @State private var usersLoadRevision = 0
@@ -47,7 +49,9 @@ struct SafetyInspectionListView: View {
                     if !isSearchVisible { navigation.safetyInspectionSearchText = "" }
                 }
             },
-            ToolbarAction(id: "map", title: "Karte anzeigen", systemImage: "map") { isMapPresented = true }
+            ToolbarAction(id: "map", title: "Karte anzeigen", systemImage: "map") {
+                navigation.safetyInspectionPath.append(InspectionMapRoute())
+            }
         ]
     }
 
@@ -312,17 +316,24 @@ struct SafetyInspectionListView: View {
                         }
                         .navigationDestination(for: InspectionBuildingRoute.self) { route in
                             if let jobId = route.singleJobId {
-                                SafetyInspectionDetailView(jobId: jobId, openedFromBuildingList: true)
+                                SafetyInspectionDetailView(
+                                    jobId: jobId, openedFromBuildingList: true, onCompletion: returnAfterCompletion
+                                )
                             } else {
                                 InspectionBuildingView(route: route)
                             }
                         }
                         .navigationDestination(for: SafetyInspectionJob.self) { job in
-                            SafetyInspectionDetailView(jobId: job.id)
+                            SafetyInspectionDetailView(jobId: job.id, onCompletion: returnAfterCompletion)
                         }
                         .navigationDestination(for: Int.self) { jobId in
-                            SafetyInspectionDetailView(jobId: jobId)
+                            SafetyInspectionDetailView(jobId: jobId, onCompletion: returnAfterCompletion)
                         }
+                }
+                .overlay(alignment: .bottom) {
+                    if let notice = navigation.inspectionCompletionNotice {
+                        completionNotice(id: notice)
+                    }
                 }
             } else {
                 screen
@@ -330,6 +341,35 @@ struct SafetyInspectionListView: View {
         }
         .onChange(of: preferences.inspectionCategoriesAsFolders) { _, _ in
             if category == nil { navigation.safetyInspectionPath = NavigationPath() }
+        }
+    }
+
+    private func returnAfterCompletion(_ job: SafetyInspectionJob) {
+        navigation.returnAfterCompletingInspection(job, in: inspections)
+    }
+
+    private func completionNotice(id: UUID) -> some View {
+        let message = "Prüfung abgeschlossen"
+        return HStack {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+                .accessibilityHidden(true)
+            Text(message)
+        }
+        .font(.headline)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(.green.opacity(0.12), in: Capsule())
+        .background(.regularMaterial, in: Capsule())
+        .padding()
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("inspection.completed")
+        .task(id: id) {
+            UIAccessibility.post(notification: .announcement, argument: message)
+            try? await Task.sleep(for: .seconds(3))
+            guard navigation.inspectionCompletionNotice == id else { return }
+            withAnimation(.easeOut) { navigation.inspectionCompletionNotice = nil }
         }
     }
 
@@ -360,6 +400,14 @@ struct SafetyInspectionListView: View {
         return VStack(spacing: 0) {
                 if !isCategoryOverview {
                     filterHeader(buildingCount: buildings.count, jobCount: jobCount)
+                        .navigationDestination(for: InspectionMapRoute.self) { _ in
+                            CommissionMapView(
+                                safetyInspections: filteredJobs,
+                                inspectionSelectionLabel: filterSummary,
+                                initialDisplayMode: .safetyInspections,
+                                loadsRemoteData: loadsRemoteData
+                            )
+                        }
                 }
                 
                 if !isCategoryOverview && isSearchExpanded {
@@ -452,14 +500,6 @@ struct SafetyInspectionListView: View {
             }
             .toolbar {
                 ToolbarActions(identifier: "inspections.actions", actions: toolbarActions)
-            }
-            .navigationDestination(isPresented: $isMapPresented) {
-                CommissionMapView(
-                    safetyInspections: filteredJobs,
-                    inspectionSelectionLabel: filterSummary,
-                    initialDisplayMode: .safetyInspections,
-                    loadsRemoteData: loadsRemoteData
-                )
             }
             .task {
                 await loadInitialData()

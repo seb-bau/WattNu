@@ -31,9 +31,10 @@ struct InspectionBuildingRoute: Hashable {
     let initialStatus: String
     var templateId: Int? = nil
     var categoryId: Int? = nil
+    var opensSingleJob = true
 
     var singleJobId: Int? {
-        jobIds.count == 1 ? jobIds.first : nil
+        opensSingleJob && jobIds.count == 1 ? jobIds.first : nil
     }
 }
 
