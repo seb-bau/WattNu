@@ -19,6 +19,45 @@ enum InspectionCategoryLayoutFixtures {
             return try JSONDecoder().decode(SafetyInspectionJob.self, from: JSONSerialization.data(withJSONObject: payload))
         }
     }
+
+    static func playgroundJob() throws -> SafetyInspectionJob {
+        var job = try jobs()[0]
+        job.object = try JSONDecoder().decode(SafetyInspectionObjectSummary.self, from: Data("""
+        {"level":"playground","local_id":1,"economic_unit_erp_id":7,"has_coordinates":false,"location":"Spielplatz Nord"}
+        """.utf8))
+        job.playground = try JSONDecoder().decode(PlaygroundInspectionSummary.self, from: Data("""
+        {"id":1,"name":"Spielplatz Nord","scope_version":1,"has_pending_supplements":false,"supplements":[]}
+        """.utf8))
+        job.progress = SafetyInspectionProgress(resultCount: 3, checkedCount: 1, defectCount: 1, photoCount: 0)
+        job.results = try (1...3).map { id in
+            let label = "A · Doppel-Schaukel"
+            var row: [String: Any] = [
+                "id": id, "public_id": "result-\(id)", "position_index": id - 1,
+                "title": "Kontrolle \(id)", "section_key": "part-\(id)", "section_title": label,
+                "equipment_id": 10, "equipment_label": label, "required": true,
+                "allow_not_present": true, "require_not_present_note": id == 2,
+                "photo_requirements": ["no_defect": false, "not_present": false, "defect_info": false, "defect_urgent": false],
+                "state": id == 3 ? "defect_info" : "not_checked", "version": 1, "photos": []
+            ]
+            if id == 3 {
+                row["note"] = "Befund"
+            } else {
+                row["playground_block"] = ["key": "block-\(id)", "title": id == 1 ? "Bestandteile aus Holz" : "Bestandteile aus Stahl"]
+            }
+            return try JSONDecoder().decode(SafetyInspectionResult.self, from: JSONSerialization.data(withJSONObject: row))
+        }
+        return job
+    }
+
+    static func navigationJobs() throws -> [SafetyInspectionJob] {
+        let building = try jobs()[1]
+        var third = try JSONSerialization.jsonObject(with: JSONEncoder().encode(building)) as! [String: Any]
+        third["id"] = 3
+        third["public_id"] = "job-3"
+        third["template"] = ["id": 3, "name": "Zweite Kontrolle", "version": 1]
+        let other = try JSONDecoder().decode(SafetyInspectionJob.self, from: JSONSerialization.data(withJSONObject: third))
+        return [try playgroundJob(), building, other]
+    }
 }
 
 struct InspectionCategoryLayoutTestView: View {

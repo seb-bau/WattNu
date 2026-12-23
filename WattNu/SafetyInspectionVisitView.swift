@@ -100,13 +100,62 @@ struct InspectionVisitBadge: View {
     }
 }
 
+struct InspectionVisitActions: View {
+    @EnvironmentObject private var inspections: SafetyInspectionOfflineStore
+    let jobs: [SafetyInspectionJob]
+    let title: String
+
+    @State private var visitTarget: InspectionVisitTarget?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        if let first = jobs.first {
+            ToolbarActionsMenu(
+                title: "Besuch / Wiedervorlage", identifier: "inspection.visit.\(first.inspectionAreaId)",
+                actions: actions, showsTitle: true, systemImage: "calendar.badge.clock"
+            )
+            .sheet(item: $visitTarget) { target in
+                SafetyInspectionVisitView(target: target)
+            }
+            .alert("Besuchsvermerk nicht gespeichert", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) { errorMessage = nil }
+            } message: {
+                Text(errorMessage ?? "")
+            }
+        }
+    }
+
+    private var actions: [ToolbarAction] {
+        var actions = [
+            ToolbarAction(id: "no-access", title: "Kein Zugang melden", systemImage: "door.left.hand.closed") {
+                visitTarget = InspectionVisitTarget(jobs: jobs, title: title, mode: .noAccess)
+            },
+            ToolbarAction(id: "follow-up", title: "Wiedervorlage festlegen", systemImage: "calendar.badge.clock") {
+                visitTarget = InspectionVisitTarget(jobs: jobs, title: title, mode: .followUp)
+            }
+        ]
+        if jobs.contains(where: \.hasVisitTask) {
+            actions.append(ToolbarAction(id: "clear", title: "Besuchsvermerk aufheben", systemImage: "xmark.circle") {
+                do {
+                    try inspections.recordVisit(jobIds: jobs.map(\.id), blocked: false, note: nil, followUpOn: nil)
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            })
+        }
+        return actions
+    }
+}
+
 @MainActor
 struct SafetyInspectionVisitView: View {
     @EnvironmentObject private var inspections: SafetyInspectionOfflineStore
     @Environment(\.dismiss) private var dismiss
 
     let target: InspectionVisitTarget
-    let onSaved: () -> Void
 
     @State private var note = ""
     @State private var useFollowUp = true
@@ -238,7 +287,6 @@ struct SafetyInspectionVisitView: View {
                     : nil
             )
 
-            onSaved()
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

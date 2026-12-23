@@ -1651,27 +1651,33 @@ final class SafetyInspectionOfflineStore: ObservableObject {
         return job
     }
 
-    func markBlockNotPresent(jobId: Int, section: InspectionResultSection, reason: String) throws {
-        let reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+    func markNotPresent(
+        jobId: Int,
+        target: InspectionNotPresentTarget,
+        reason: String,
+        confirmReplacement: Bool = false
+    ) throws {
         let job = try editableJob(jobId)
-        guard job.playground != nil, !job.isTerminal, let key = section.blockKey,
-              let current = InspectionResultSection.sections(for: job).first(where: {
-                  $0.id == section.id && $0.blockKey == key && $0.equipmentId == section.equipmentId
-              }) else {
-            throw InspectionOfflineError.message("Die Vorlage ist nicht mehr verfügbar.")
+        guard job.playground != nil, !job.isTerminal,
+              let current = target.current(in: job), current == target, current.canApply else {
+            throw InspectionOfflineError.message("Die Prüfpunkte haben sich geändert. Bitte erneut prüfen.")
         }
-        let candidates = current.notPresentCandidates
-        guard !candidates.isEmpty, candidates == section.notPresentCandidates else {
-            throw InspectionOfflineError.message("Die offenen Prüfpunkte haben sich geändert. Bitte erneut prüfen.")
+        guard current.replacements.isEmpty || confirmReplacement else {
+            throw InspectionOfflineError.message("Bitte das Ersetzen vorhandener Bewertungen bestätigen.")
         }
+        let reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !current.requiresNotPresentNote || !reason.isEmpty else {
             throw InspectionOfflineError.message("Bitte eine Begründung angeben.")
         }
-        let updates = candidates.map { result in
+        let updates = current.candidates.compactMap { result -> InspectionPendingOperation? in
             let snapshot = InspectionResultSnapshot(result)
-            let note = result.requiresNote(for: "not_present")
-                ? [snapshot.note, reason].compactMap { $0 }.joined(separator: "\n")
-                : result.note
+            var note = snapshot.note
+            if !reason.isEmpty, current.isEquipment || result.requiresNote(for: "not_present") {
+                if note != reason && note?.hasSuffix("\n" + reason) != true {
+                    note = [note, reason].compactMap { $0 }.joined(separator: "\n")
+                }
+            }
+            if result.state == "not_present", note == snapshot.note { return nil }
             return InspectionPendingOperation(
                 request: InspectionOperationRequest(
                     kind: "result", jobId: jobId, resultId: result.id, state: "not_present",

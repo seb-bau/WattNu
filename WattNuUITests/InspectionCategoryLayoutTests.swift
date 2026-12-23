@@ -42,6 +42,59 @@ final class InspectionCategoryLayoutTests: XCTestCase {
     }
 
     @MainActor
+    func testBuildingWithOneAreaExpandsAndSinglePlaygroundOpensDirectly() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--list-refresh-tests", "--inspections", "--inspection-navigation"]
+        app.launch()
+        let building = app.staticTexts["Pumpenweg 2"]
+        XCTAssertTrue(building.waitForExistence(timeout: 10), app.debugDescription)
+        building.tap()
+        let second = app.staticTexts["Zweite Kontrolle"]
+        XCTAssertTrue(second.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Prüfplan Pumpen"].exists)
+        app.staticTexts["Haus / Allgemeinbereiche"].tap()
+        XCTAssertTrue(second.waitForNonExistence(timeout: 5), app.debugDescription)
+        app.navigationBars.buttons.firstMatch.tap()
+
+        let playground = app.staticTexts["Spielplatz Nord"].firstMatch
+        XCTAssertTrue(playground.waitForExistence(timeout: 5), app.debugDescription)
+        playground.tap()
+        XCTAssertTrue(app.navigationBars["Prüfauftrag"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.buttons["inspection.visit.playground:1"].waitForExistence(timeout: 5))
+        let wood = app.buttons["inspection.block.1"]
+        scrollTo(wood, in: app)
+        XCTAssertEqual(app.staticTexts.matching(identifier: "A · Doppel-Schaukel").count, 1)
+        XCTAssertEqual(wood.value as? String, "Eingeklappt")
+        wood.tap()
+        let blockAction = app.buttons["Alle nicht vorhanden"]
+        scrollTo(blockAction, in: app)
+        blockAction.tap()
+        let apply = app.buttons["Übernehmen"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        XCTAssertTrue(apply.isEnabled)
+        XCTAssertFalse(app.descendants(matching: .any)["inspection.notPresentReason"].exists)
+        app.buttons["Abbrechen"].tap()
+
+        let device = app.buttons["inspection.equipmentNotPresent.1"]
+        XCTAssertTrue(device.waitForExistence(timeout: 5))
+        if !device.isHittable { app.swipeDown() }
+        device.tap()
+        let reason = app.descendants(matching: .any)["inspection.notPresentReason"].firstMatch
+        XCTAssertTrue(reason.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(apply.isEnabled)
+        reason.tap()
+        reason.typeText("Abgebaut")
+        apply.tap()
+        let replace = app.buttons["Bewertungen ersetzen"]
+        XCTAssertTrue(replace.waitForExistence(timeout: 5), app.debugDescription)
+        replace.tap()
+        XCTAssertTrue(device.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["3 von 3 Prüfpunkten bewertet"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(building.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testNotPresentActionIsOnlyVisibleWhenAllowedByTheTemplate() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--inspection-action-tests"]

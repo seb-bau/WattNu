@@ -31,6 +31,10 @@ struct InspectionBuildingRoute: Hashable {
     let initialStatus: String
     var templateId: Int? = nil
     var categoryId: Int? = nil
+
+    var singleJobId: Int? {
+        jobIds.count == 1 ? jobIds.first : nil
+    }
 }
 
 struct InspectionBuildingGroup: Identifiable {
@@ -142,6 +146,10 @@ extension SafetyInspectionJob {
         ["planned", "in_progress"].contains(status)
     }
 
+    var inspectionAreaId: String {
+        "\(object.level):\(object.identityId)"
+    }
+
     var inspectionBuildingId: InspectionBuildingId {
         InspectionBuildingId(object)
     }
@@ -160,7 +168,6 @@ struct InspectionBuildingView: View {
     @State private var statusFilter: SafetyInspectionListFilter
     @State private var expandedAreaId: String?
     @State private var errorMessage: String?
-    @State private var visitTarget: InspectionVisitTarget?
 
     init(route: InspectionBuildingRoute) {
         self.route = route
@@ -204,9 +211,7 @@ struct InspectionBuildingView: View {
     private var areas: [Area] {
         let selected = jobs.filter { statusFilter.matches($0) }
 
-        return Dictionary(grouping: selected, by: {
-            "\($0.object.level):\($0.object.identityId)"
-        })
+        return Dictionary(grouping: selected, by: \.inspectionAreaId)
         .map { entry in
             Area(
                 id: entry.key,
@@ -240,7 +245,8 @@ struct InspectionBuildingView: View {
     }
 
     var body: some View {
-        List {
+        let visibleAreas = areas
+        return List {
             Section {
                 if !route.subtitle.isEmpty {
                     Text(route.subtitle)
@@ -273,7 +279,7 @@ struct InspectionBuildingView: View {
                 }
             }
 
-            if areas.isEmpty {
+            if visibleAreas.isEmpty {
                 ContentUnavailableView(
                     statusFilter == .active
                         ? "Keine offenen Prüfungen"
@@ -282,12 +288,12 @@ struct InspectionBuildingView: View {
                 )
             }
 
-            ForEach(areas) { area in
+            ForEach(visibleAreas) { area in
                 DisclosureGroup(isExpanded: Binding(
                     get: { expandedAreaId == area.id },
                     set: { expandedAreaId = $0 ? area.id : nil }
                 )) {
-                    visitActions(for: area)
+                    InspectionVisitActions(jobs: editableJobs(in: area), title: area.title)
                     ForEach(area.jobs) { job in
                         NavigationLink(value: job.id) {
                             VStack(alignment: .leading, spacing: 5) {
@@ -357,11 +363,12 @@ struct InspectionBuildingView: View {
                 }
             }
         }
-        .sheet(item: $visitTarget) { target in
-            SafetyInspectionVisitView(
-                target: target,
-                onSaved: reload
-            )
+        .onChange(of: visibleAreas.map(\.id), initial: true) { _, ids in
+            if ids.count == 1 {
+                expandedAreaId = ids.first
+            } else if let current = expandedAreaId, !ids.contains(current) {
+                expandedAreaId = nil
+            }
         }
         .navigationTitle(route.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -521,47 +528,10 @@ struct InspectionBuildingView: View {
     private func editableJobs(
         in area: Area
     ) -> [SafetyInspectionJob] {
-        let object = area.jobs[0].object
-
-        return jobs.filter {
-            $0.object.level == object.level
-                && $0.object.identityId == object.identityId
+        jobs.filter {
+            $0.inspectionAreaId == area.id
                 && $0.isOpenInspection
                 && $0.canEdit
         }
     }
-
-    @ViewBuilder
-    private func visitActions(for area: Area) -> some View {
-        if !editableJobs(in: area).isEmpty {
-            ToolbarActionsMenu(
-                title: "Besuch / Wiedervorlage", identifier: "inspection.visit.\(area.id)",
-                actions: visitMenuActions(for: area), showsTitle: true, systemImage: "calendar.badge.clock"
-            )
-        }
-    }
-
-    private func visitMenuActions(for area: Area) -> [ToolbarAction] {
-        let editable = editableJobs(in: area)
-        var actions = [
-            ToolbarAction(id: "no-access", title: "Kein Zugang melden", systemImage: "door.left.hand.closed") {
-                visitTarget = InspectionVisitTarget(jobs: editable, title: area.title, mode: .noAccess)
-            },
-            ToolbarAction(id: "follow-up", title: "Wiedervorlage festlegen", systemImage: "calendar.badge.clock") {
-                visitTarget = InspectionVisitTarget(jobs: editable, title: area.title, mode: .followUp)
-            }
-        ]
-        if editable.contains(where: \.hasVisitTask) {
-            actions.append(ToolbarAction(id: "clear", title: "Besuchsvermerk aufheben", systemImage: "xmark.circle") {
-                do {
-                    try inspections.recordVisit(jobIds: editable.map(\.id), blocked: false, note: nil, followUpOn: nil)
-                    reload()
-                } catch {
-                    errorMessage = error.localizedDescription
-                }
-            })
-        }
-        return actions
-    }
-
 }
