@@ -281,11 +281,12 @@ final class InspectionCategoryLayoutTests: XCTestCase {
 
     @MainActor
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
+        let window = app.windows.firstMatch.frame
         for _ in 0..<5 {
-            if element.isHittable { return }
+            if element.isHittable && window.contains(element.frame) { return }
             let lists = app.collectionViews.allElementsBoundByIndex + app.tables.allElementsBoundByIndex
             lists.last?.swipeUp()
         }
-        XCTAssertTrue(element.isHittable, app.debugDescription)
+        XCTAssertTrue(element.isHittable && window.contains(element.frame), app.debugDescription)
     }
 }
