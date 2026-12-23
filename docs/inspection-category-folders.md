@@ -10,4 +10,18 @@ Die Option „Prüfkategorien als Ordner anzeigen“ gilt pro Benutzer und Backe
 
 In der bisherigen Listenansicht zeigt die Kategorie-Auswahl ebenfalls die Symbole. Die Auftragsansichten werden nicht geändert.
 
+## Vom Gebäude zur Prüfung
+
+Ist in der gefilterten Liste genau eine Prüfung für das Gebäude oder den Spielplatz sichtbar, öffnet ein Tipp direkt den Prüfauftrag. „Besuch / Wiedervorlage“ bleibt bei bearbeitbaren offenen Prüfungen dort verfügbar. Zurück führt direkt in die bisherige Liste. Bei mehreren Prüfungen klappt WattNu den einzigen sichtbaren Bereich automatisch auf. Manuelles Zuklappen bleibt beim Aktualisieren derselben Bereiche erhalten.
+
+## Spielgeräte prüfen
+
+Jedes Gerät hat eine gemeinsame Überschrift. Darunter stehen die eingeklappten gemeinsamen Bausteine und die gerätespezifischen Prüfpunkte in der vorgesehenen Reihenfolge. „Alle nicht vorhanden“ in einem Baustein betrifft weiterhin nur dessen offene Punkte.
+
+„Gerät nicht vorhanden“ berücksichtigt alle zulässigen Punkte des Geräts, auch in eingeklappten Bausteinen. Verlangt ein Punkt eine Begründung, wird sie einmal eingegeben und bei allen einbezogenen Punkten ergänzt. Bereits vorhandene Notizen und Fotos bleiben erhalten. Für vorhandene Bewertungen zeigt WattNu die Anzahl der betroffenen Bewertungen und Mängel an. Erst „Bewertungen ersetzen“ bestätigt den Wechsel. Ausgenommene Punkte, gesperrte Antworten und Punkte ohne erforderliches Foto bleiben unverändert.
+
+Die Änderungen werden gemeinsam lokal gespeichert und mit den jeweiligen Ergebnisversionen synchronisiert. Wurde eine gemeinsame Vorlage nach der mobilen Vorbereitung auf „ohne Begründung“ umgestellt, nach dem Backend-Update den offenen Prüfauftrag einmal mit Internetverbindung laden.
+
+## Tests
+
 Die CI prüft die dauerhafte Speicherung einschließlich Platzhaltern, neue Kategorien, gleichzeitige Abrufe, manuelles Neuladen, Verbindungsfehler, Benutzer- und Backendwechsel sowie den Kategoriebezug von Gebäuderouten. UI-Tests durchlaufen die echte Prüfungsliste mit lokalen Testdaten, prüfen den Wechsel der Ansicht und die Filter sowie die Erklärung gesperrter direkter Prüfaktionen. Die Testansichten sind nur in Debug-Builds über explizite Testargumente erreichbar.

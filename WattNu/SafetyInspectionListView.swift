@@ -311,7 +311,11 @@ struct SafetyInspectionListView: View {
                             SafetyInspectionListView(category: category, initialJobs: loadsRemoteData ? [] : jobs, loadsRemoteData: loadsRemoteData)
                         }
                         .navigationDestination(for: InspectionBuildingRoute.self) { route in
-                            InspectionBuildingView(route: route)
+                            if let jobId = route.singleJobId {
+                                SafetyInspectionDetailView(jobId: jobId, openedFromBuildingList: true)
+                            } else {
+                                InspectionBuildingView(route: route)
+                            }
                         }
                         .navigationDestination(for: SafetyInspectionJob.self) { job in
                             SafetyInspectionDetailView(jobId: job.id)

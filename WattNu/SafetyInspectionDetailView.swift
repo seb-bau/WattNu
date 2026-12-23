@@ -8,6 +8,7 @@ struct SafetyInspectionDetailView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     let jobId: Int
+    var openedFromBuildingList = false
 
     @State private var job: SafetyInspectionJob?
     @State private var overallNote = ""
@@ -23,7 +24,7 @@ struct SafetyInspectionDetailView: View {
     @State private var loadRevision = 0
     @State private var contactsPresented = false
     @State private var expandedBlocks: Set<Int> = []
-    @State private var pendingBlock: InspectionResultSection?
+    @State private var pendingNotPresent: InspectionNotPresentTarget?
 
     var body: some View {
         Group {
@@ -58,6 +59,10 @@ struct SafetyInspectionDetailView: View {
                             job: job,
                             showDetails: true
                         )
+
+                        if openedFromBuildingList && job.canEdit && job.isOpenInspection {
+                            InspectionVisitActions(jobs: [job], title: job.objectTitle)
+                        }
 
                         if let location = job.object.location,
                            !location.isEmpty {
@@ -245,17 +250,19 @@ struct SafetyInspectionDetailView: View {
         .sheet(isPresented: $completionReviewPresented) {
             completionReview
         }
-        .sheet(item: $pendingBlock) { section in
-            BlockReasonView(section: section) { reason in
+        .sheet(item: $pendingNotPresent) { target in
+            InspectionNotPresentView(target: target) { reason, confirmReplacement in
                 do {
-                    try inspections.markBlockNotPresent(jobId: jobId, section: section, reason: reason)
+                    try inspections.markNotPresent(
+                        jobId: jobId, target: target, reason: reason, confirmReplacement: confirmReplacement
+                    )
                     if let updated = try inspections.cachedJob(jobId) {
                         acceptJob(updated)
                     }
                 } catch {
                     errorMessage = error.localizedDescription
                 }
-                pendingBlock = nil
+                pendingNotPresent = nil
             }
         }
         .sheet(isPresented: $contactsPresented) {
@@ -287,6 +294,9 @@ struct SafetyInspectionDetailView: View {
         }
         .task {
             await loadJob()
+            if openedFromBuildingList, let job, job.isOpenInspection, !Task.isCancelled {
+                inspections.prepare([job])
+            }
         }
         .onChange(of: inspections.revision) { _, _ in
             if let cached = try? inspections.cachedJob(jobId) {
@@ -438,61 +448,70 @@ struct SafetyInspectionDetailView: View {
     }
     
     private func inspectionSections(_ job: SafetyInspectionJob) -> some View {
-        ForEach(InspectionResultSection.sections(for: job)) { section in
-            if section.blockKey != nil {
-                blockSection(section, job: job)
-            } else {
-                Section(section.title) {
-                    ForEach(section.results) { result in
-                        resultRow(result, job: job)
+        ForEach(InspectionResultGroup.groups(for: job)) { group in
+            Section(group.title) {
+                if job.canEdit, let target = group.equipmentTarget, target.canApply {
+                    Button(target.actionTitle) {
+                        pendingNotPresent = target
+                    }
+                    .disabled(isLoading || isCompleting || !savingResultIds.isEmpty)
+                    .accessibilityIdentifier("inspection.equipmentNotPresent.\(group.id)")
+                }
+                ForEach(group.sections) { section in
+                    if section.blockKey != nil {
+                        blockRows(section, job: job)
+                    } else {
+                        if group.equipmentId != nil, let heading = section.equipmentHeading {
+                            Text(heading).font(.subheadline.bold())
+                        }
+                        ForEach(section.results) { result in
+                            resultRow(result, job: job)
+                        }
                     }
                 }
-                .textCase(nil)
             }
+            .textCase(nil)
         }
     }
 
-    private func blockSection(_ section: InspectionResultSection, job: SafetyInspectionJob) -> some View {
+    @ViewBuilder
+    private func blockRows(_ section: InspectionResultSection, job: SafetyInspectionJob) -> some View {
         let expanded = expandedBlocks.contains(section.id)
         let remaining = section.remainingCount
-        return Section {
-            Button {
-                if expanded {
-                    expandedBlocks.remove(section.id)
-                } else {
-                    expandedBlocks.insert(section.id)
-                }
-            } label: {
-                HStack {
-                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                    Text(section.title).font(.headline)
-                    Spacer()
-                    Text(remaining == 0 ? "Erledigt" : "\(remaining) offen")
-                        .foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
-            }
-            .accessibilityValue(expanded ? "Ausgeklappt" : "Eingeklappt")
+        Button {
             if expanded {
-                if job.canEdit && !section.notPresentCandidates.isEmpty {
-                    Button("Alle nicht vorhanden") {
-                        pendingBlock = section
-                    }
-                    .disabled(isLoading || isCompleting || !savingResultIds.isEmpty)
-                }
-                ForEach(section.results.indices, id: \.self) { index in
-                    let result = section.results[index]
-                    if let heading = result.playgroundBlock?.heading,
-                       index == 0 || section.results[index - 1].sectionKey != result.sectionKey {
-                        Text(heading).font(.subheadline.bold())
-                    }
-                    resultRow(result, job: job)
-                }
+                expandedBlocks.remove(section.id)
+            } else {
+                expandedBlocks.insert(section.id)
             }
-        } header: {
-            Text(section.results.first?.equipmentLabel ?? "")
+        } label: {
+            HStack {
+                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                Text(section.title).font(.headline)
+                Spacer()
+                Text(remaining == 0 ? "Erledigt" : "\(remaining) offen")
+                    .foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
         }
-        .textCase(nil)
+        .accessibilityIdentifier("inspection.block.\(section.id)")
+        .accessibilityValue(expanded ? "Ausgeklappt" : "Eingeklappt")
+        if expanded {
+            if job.canEdit, let target = section.blockTarget, target.canApply {
+                Button(target.actionTitle) {
+                    pendingNotPresent = target
+                }
+                .disabled(isLoading || isCompleting || !savingResultIds.isEmpty)
+            }
+            ForEach(section.results.indices, id: \.self) { index in
+                let result = section.results[index]
+                if let heading = result.playgroundBlock?.heading,
+                   index == 0 || section.results[index - 1].sectionKey != result.sectionKey {
+                    Text(heading).font(.subheadline.bold())
+                }
+                resultRow(result, job: job)
+            }
+        }
     }
 
     private func updateCachedResult(_ result: SafetyInspectionResult) {
@@ -835,43 +854,70 @@ struct SafetyInspectionDetailView: View {
     }
 }
 
-private struct BlockReasonView: View {
-    let section: InspectionResultSection
-    let confirm: (String) -> Void
+private struct InspectionNotPresentView: View {
+    let target: InspectionNotPresentTarget
+    let confirm: (String, Bool) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var reason = ""
+    @State private var confirmReplacement = false
+
+    private var replacementMessage: String {
+        let count = target.replacements.count
+        let defects = target.replacements.filter { ["defect_info", "defect_urgent"].contains($0.state) }.count
+        return "Bereits bewertet: \(count). Davon mit Mangel: \(defects). Die bisherigen Bewertungen werden durch „Nicht vorhanden“ ersetzt. Notizen und Fotos bleiben erhalten."
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Text(section.title).font(.headline)
-                    Text("Als „Nicht vorhanden“ markieren: \(section.notPresentCandidates.count) offene Prüfpunkte.")
-                    if section.notPresentCandidates.count < section.openResults.count {
-                        Text("Punkte mit fehlendem Pflichtfoto oder ohne diese Antwortmöglichkeit bleiben offen.")
+                    Text(target.equipmentLabel).font(.headline)
+                    if let title = target.blockTitle {
+                        Text(title)
+                    }
+                    Text("Prüfpunkte für „Nicht vorhanden“: \(target.candidates.count)")
+                    if target.candidates.count < target.applicableResults.count {
+                        Text("Punkte mit fehlendem Pflichtfoto oder ohne diese Antwortmöglichkeit bleiben unverändert.")
                             .foregroundStyle(.secondary)
                     }
-                } header: {
-                    Text(section.results.first?.equipmentLabel ?? "")
+                    if !target.replacements.isEmpty {
+                        Label(replacementMessage, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                    }
                 }
-                if section.requiresNotPresentNote {
+                if target.requiresNotPresentNote {
                     Section("Gemeinsame Begründung") {
                         TextField("Begründung (Pflichtfeld)", text: $reason, axis: .vertical)
                             .lineLimit(3...6)
-                        Text("Die Begründung wird nur bei den Prüfpunkten ergänzt, die sie verlangen.")
+                            .accessibilityIdentifier("inspection.notPresentReason")
+                        Text(target.isEquipment
+                             ? "Die Begründung wird bei allen ausgewählten Prüfpunkten dieses Geräts ergänzt."
+                             : "Die Begründung wird nur bei den Prüfpunkten ergänzt, die sie verlangen.")
                             .foregroundStyle(.secondary)
                     }
                 }
             }
-            .navigationTitle("Alle nicht vorhanden")
+            .navigationTitle(target.actionTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Abbrechen") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Übernehmen") { confirm(reason) }
-                        .disabled(section.requiresNotPresentNote && reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Übernehmen") {
+                        if target.replacements.isEmpty {
+                            confirm(reason, false)
+                        } else {
+                            confirmReplacement = true
+                        }
+                    }
+                    .disabled(target.requiresNotPresentNote && reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .confirmationDialog("Bewertungen ersetzen?", isPresented: $confirmReplacement, titleVisibility: .visible) {
+                        Button("Bewertungen ersetzen", role: .destructive) { confirm(reason, true) }
+                        Button("Abbrechen", role: .cancel) {}
+                    } message: {
+                        Text(replacementMessage)
+                    }
                 }
             }
         }

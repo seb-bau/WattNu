@@ -136,7 +136,7 @@ struct InspectionListRefreshTests {
             }
             let ordinary = InspectionResultSection.sections(for: job)
             #expect(ordinary.map(\.results.count) == [2, 7])
-            #expect(ordinary.allSatisfy { $0.notPresentCandidates.isEmpty })
+            #expect(ordinary.allSatisfy { $0.blockTarget == nil })
             job.playground = try JSONDecoder().decode(PlaygroundInspectionSummary.self, from: Data("""
             {"id":1,"name":"Platz","scope_version":1,"inspection_kind":"operational",
              "inspection_kind_label":"Prüfart","has_pending_supplements":false,"supplements":[]}
@@ -149,16 +149,23 @@ struct InspectionListRefreshTests {
             let store = try #require(client.safetyInspectionStore)
             let sections = InspectionResultSection.sections(for: loaded)
             #expect(sections.map(\.results.count) == [7, 1, 1])
+            let groups = InspectionResultGroup.groups(for: loaded)
+            #expect(groups.map(\.equipmentId) == [1, 2])
+            #expect(groups.first?.sections.map(\.id) == [1, 9])
+            let equipment = try #require(groups.first?.equipmentTarget)
+            #expect(equipment.candidates.map(\.id) == [1, 2, 5, 7, 9])
+            #expect(equipment.replacements.map(\.id) == [5])
             let section = try #require(sections.first)
-            #expect(section.notPresentCandidates.map(\.id) == [1, 2, 7])
-            #expect(section.requiresNotPresentNote == needsReason)
+            let target = try #require(section.blockTarget)
+            #expect(target.candidates.map(\.id) == [1, 2, 7])
+            #expect(target.requiresNotPresentNote == needsReason)
             if needsReason {
                 #expect(throws: InspectionOfflineError.self) {
-                    try store.markBlockNotPresent(jobId: job.id, section: section, reason: "  ")
+                    try store.markNotPresent(jobId: job.id, target: target, reason: "  ")
                 }
                 #expect(store.pendingCount == 0)
             }
-            try store.markBlockNotPresent(jobId: job.id, section: section, reason: needsReason ? " Grund " : "")
+            try store.markNotPresent(jobId: job.id, target: target, reason: needsReason ? " Grund " : "")
             let cached = try #require(try store.cachedJob(job.id))
             let results = try #require(cached.results)
             #expect(results.filter { $0.state == "not_present" }.map(\.id) == [1, 2, 7])
@@ -169,9 +176,94 @@ struct InspectionListRefreshTests {
             #expect(results[6].note == (needsReason ? "Hinweis\nGrund" : "Hinweis"))
             #expect(InspectionResultSection.sections(for: cached).first?.remainingCount == 2)
             #expect(throws: InspectionOfflineError.self) {
-                try store.markBlockNotPresent(jobId: job.id, section: section, reason: "Erneut")
+                try store.markNotPresent(jobId: job.id, target: target, reason: "Erneut")
+            }
+            #expect(throws: InspectionOfflineError.self) {
+                try store.markNotPresent(jobId: job.id, target: equipment, reason: "Veraltet", confirmReplacement: true)
             }
             #expect(store.pendingCount == 3)
+        }
+    }
+
+    @Test func navigationUsesTheFilteredJobIdsAndGroupsOnlyTheSameEquipment() throws {
+        let jobs = try InspectionCategoryLayoutFixtures.navigationJobs()
+        let buildings = InspectionBuildingGroup.sortedByDistance(jobs) { _ in nil }
+        #expect(buildings.count == 2)
+        let multiple = try #require(buildings.first { $0.id.level == "building" })
+        #expect(multiple.route(scope: "mine", userId: nil, initialStatus: "active").singleJobId == nil)
+        #expect(Set(multiple.jobs.map(\.inspectionAreaId)).count == 1)
+        let filtered = InspectionBuildingGroup.sortedByDistance(jobs.filter { $0.template.id == 2 }) { _ in nil }
+        #expect(filtered.first?.route(scope: "mine", userId: nil, initialStatus: "active", templateId: 2).singleJobId == 2)
+        let groups = InspectionResultGroup.groups(for: jobs[0])
+        #expect(groups.count == 1)
+        let equipment = try #require(groups.first)
+        #expect(equipment.title == "A · Doppel-Schaukel")
+        #expect(equipment.sections.map(\.blockKey) == ["block-1", "block-2", nil])
+        #expect(equipment.sections.last?.equipmentHeading == nil)
+        #expect(equipment.sections.first?.blockTarget?.requiresNotPresentNote == false)
+        #expect(equipment.sections[1].blockTarget?.requiresNotPresentNote == true)
+    }
+
+    @Test(arguments: [true, false])
+    func equipmentRequiresExplicitReplacementAndUsesOneReasonAcrossAllComponents(needsReason: Bool) async throws {
+        try await withClient { client, backend in
+            var job = try InspectionCategoryLayoutFixtures.playgroundJob()
+            var results = try #require(job.results)
+            results[1].requireNotPresentNote = needsReason
+            for id in 4...10 {
+                var row = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(results[2])) as? [String: Any])
+                row["id"] = id
+                row["public_id"] = "result-\(id)"
+                row["position_index"] = id - 1
+                row["note"] = NSNull()
+                row["state"] = "not_checked"
+                switch id {
+                case 4: row["equipment_id"] = 11
+                case 5: row["equipment_id"] = NSNull()
+                case 6: row["allow_not_present"] = false
+                case 7:
+                    row["photo_requirements"] = ["no_defect": false, "not_present": true, "defect_info": false, "defect_urgent": false]
+                case 8: row["excluded_reason"] = "Ausgenommen"
+                case 9: row["state"] = "no_defect"
+                default: row["state"] = "defect_urgent"
+                }
+                results.append(try JSONDecoder().decode(SafetyInspectionResult.self, from: JSONSerialization.data(withJSONObject: row)))
+            }
+            job.results = Array(results.reversed())
+            let item = try JSONSerialization.jsonObject(with: JSONEncoder().encode(job))
+            backend.inspectionDetails = try JSONSerialization.data(withJSONObject: ["items": [item], "unavailable_ids": []])
+            let loaded = try await client.fetchSafetyInspection(id: job.id)
+            backend.connectionError = URLError(.notConnectedToInternet)
+            let store = try #require(client.safetyInspectionStore)
+            let groups = InspectionResultGroup.groups(for: loaded)
+            #expect(groups.count == 3)
+            #expect(groups.last?.equipmentTarget == nil)
+            let target = try #require(groups.first?.equipmentTarget)
+            #expect(target.candidates.map(\.id) == [1, 2, 3, 9, 10])
+            #expect(target.replacements.map(\.id) == [3, 9, 10])
+            #expect(target.requiresNotPresentNote == needsReason)
+            #expect(throws: InspectionOfflineError.self) {
+                try store.markNotPresent(jobId: job.id, target: target, reason: "Fehlt")
+            }
+            if needsReason {
+                #expect(throws: InspectionOfflineError.self) {
+                    try store.markNotPresent(jobId: job.id, target: target, reason: "  ", confirmReplacement: true)
+                }
+            }
+            #expect(store.pendingCount == 0)
+            try store.markNotPresent(
+                jobId: job.id, target: target, reason: needsReason ? " Fehlt " : "", confirmReplacement: true
+            )
+            let updated = try #require(try store.cachedJob(job.id))
+            let byId = try #require(updated.results).sorted { $0.id < $1.id }
+            #expect(byId.filter { $0.state == "not_present" }.map(\.id) == [1, 2, 3, 9, 10])
+            #expect(byId[2].note == (needsReason ? "Befund\nFehlt" : "Befund"))
+            for index in [0, 1, 8, 9] {
+                #expect(byId[index].note == (needsReason ? "Fehlt" : nil))
+            }
+            #expect(byId[3...7] == results[3...7])
+            #expect(store.pendingCount == 5)
+            #expect(InspectionResultGroup.groups(for: updated).first?.equipmentTarget?.canApply == false)
         }
     }
 

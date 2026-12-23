@@ -62,7 +62,8 @@ private final class ListRefreshLayoutTestModel: ObservableObject {
         ListRefreshTestBackend.shared.dataRevision = 1
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ListRefreshTestURLProtocol.self]
-        let client = APIClient(baseURL: URL(string: "https://refresh-\(UUID().uuidString.lowercased()).example.invalid")!, session: URLSession(configuration: configuration))
+        let networkSession = URLSession(configuration: configuration)
+        let client = APIClient(baseURL: URL(string: "https://refresh-\(UUID().uuidString.lowercased()).example.invalid")!, session: networkSession)
         let session = SessionStore(apiClient: client)
         session.inspectionStore.stop()
         session.commissionStore.stop()
@@ -70,6 +71,18 @@ private final class ListRefreshLayoutTestModel: ObservableObject {
         client.accessToken = "layout-test"
         client.safetyInspectionStore = nil
         client.commissionStore = nil
+        if arguments.contains("--inspection-navigation") {
+            let jobs = try! InspectionCategoryLayoutFixtures.navigationJobs()
+            let items = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(jobs))
+            ListRefreshTestBackend.shared.inspectionDetails = try! JSONSerialization.data(
+                withJSONObject: ["items": items, "unavailable_ids": []]
+            )
+            session.inspectionStore.setActive(false)
+            try! session.inspectionStore.bind(
+                user: session.user, baseURL: client.baseURL, token: client.accessToken, session: networkSession
+            )
+            client.safetyInspectionStore = session.inspectionStore
+        }
         self.session = session
     }
 }
@@ -107,6 +120,9 @@ final class ListRefreshTestBackend: ObservableObject {
             }
         } else if path == "/api/safety-inspections" {
             inspectionRequests += 1
+            if ProcessInfo.processInfo.arguments.contains("--inspection-navigation"), let inspectionDetails {
+                return inspectionDetails
+            }
             let revision = dataRevision ?? inspectionRequests
             if !startsEmpty || revision > 1 {
                 let job = try InspectionCategoryLayoutFixtures.jobs()[0]
