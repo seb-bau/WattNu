@@ -50,6 +50,7 @@ final class InspectionCategoryLayoutTests: XCTestCase {
         XCTAssertTrue(options.waitForExistence(timeout: 10), app.debugDescription)
         options.tap()
         toggleSwitch("inspection.expandAllBlocks", in: app)
+        toggleSwitch("inspection.showVisitActions", in: app)
         app.buttons["Fertig"].tap()
         let building = app.staticTexts["Pumpenweg 2"]
         XCTAssertTrue(building.waitForExistence(timeout: 10), app.debugDescription)
@@ -173,7 +174,7 @@ final class InspectionCategoryLayoutTests: XCTestCase {
     }
 
     @MainActor
-    func testInspectionOptionsHideVisitActionsAndExpandBlocksIndependently() {
+    func testInspectionDefaultsHideVisitActionsAndExpandBlocksIndependently() {
         let app = XCUIApplication()
         app.launchArguments = ["--list-refresh-tests", "--inspections", "--inspection-navigation"]
         app.launch()
@@ -181,7 +182,7 @@ final class InspectionCategoryLayoutTests: XCTestCase {
         XCTAssertTrue(options.waitForExistence(timeout: 10), app.debugDescription)
         options.tap()
         XCTAssertTrue(app.switches["inspection.categoryFolders"].waitForExistence(timeout: 5))
-        toggleSwitch("inspection.showVisitActions", in: app)
+        XCTAssertTrue(app.switches["inspection.showVisitActions"].exists)
         app.buttons["Fertig"].tap()
 
         let building = app.staticTexts["Pumpenweg 2"]

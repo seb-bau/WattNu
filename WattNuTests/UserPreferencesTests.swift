@@ -17,6 +17,7 @@ struct UserPreferencesTests {
         let store = UserPreferencesStore(defaults: defaults)
         store.activate(baseURL: url, userId: 1)
         #expect(store.commissionSortMode == .oldestFirst)
+        #expect(!store.showInspectionVisitActions)
         store.commissionOwnerFilter = .user(42)
         store.commissionStatusFilter = .done
         store.commissionSortMode = .newestFirst
@@ -58,10 +59,10 @@ struct UserPreferencesTests {
         store.values.lastCraftActivityId = 7
         store.relatedCommissionVisibility = .hidden
         store.expandAllInspectionBlocks = false
-        store.showInspectionVisitActions = false
+        store.showInspectionVisitActions = true
         store.activate(baseURL: firstURL, userId: 2)
         #expect(store.expandAllInspectionBlocks)
-        #expect(store.showInspectionVisitActions)
+        #expect(!store.showInspectionVisitActions)
         #expect(store.commissionSortMode == .oldestFirst)
         #expect(store.values.lastCraftActivityId == nil)
         #expect(store.relatedCommissionVisibility == .mine)
@@ -69,10 +70,10 @@ struct UserPreferencesTests {
         store.activate(baseURL: secondURL, userId: 1)
         #expect(store.values.lastCraftActivityId == nil)
         #expect(store.expandAllInspectionBlocks)
-        #expect(store.showInspectionVisitActions)
+        #expect(!store.showInspectionVisitActions)
         store.activate(baseURL: firstURL, userId: 1)
         #expect(!store.expandAllInspectionBlocks)
-        #expect(!store.showInspectionVisitActions)
+        #expect(store.showInspectionVisitActions)
         #expect(store.values.lastCraftActivityId == 7)
         #expect(store.relatedCommissionVisibility == .hidden)
         store.activate(baseURL: firstURL, userId: nil)
@@ -139,6 +140,7 @@ struct UserPreferencesTests {
         payload.removeValue(forKey: "relatedCommissions")
         payload["showNotPresentInspectionAction"] = previousVisibility
         payload.removeValue(forKey: "inspectionCategoriesAsFolders")
+        payload.removeValue(forKey: "showInspectionVisitActions")
         let restored = try JSONDecoder().decode(SavedUserPreferences.self, from: JSONSerialization.data(withJSONObject: payload))
         let store = UserPreferencesStore()
         store.values = restored
@@ -147,7 +149,7 @@ struct UserPreferencesTests {
         #expect(store.relatedCommissionVisibility == .mine)
         #expect(!store.inspectionCategoriesAsFolders)
         #expect(store.expandAllInspectionBlocks)
-        #expect(store.showInspectionVisitActions)
+        #expect(!store.showInspectionVisitActions)
         let updatedData = try JSONEncoder().encode(restored)
         let updated = try #require(JSONSerialization.jsonObject(with: updatedData) as? [String: Any])
         #expect(!updated.keys.contains("showNotPresentInspectionAction"))
