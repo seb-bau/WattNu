@@ -106,7 +106,7 @@ final class UserPreferencesStore: ObservableObject {
     }
 
     var showInspectionVisitActions: Bool {
-        get { values.showInspectionVisitActions ?? true }
+        get { values.showInspectionVisitActions ?? false }
         set { values.showInspectionVisitActions = newValue }
     }
 
