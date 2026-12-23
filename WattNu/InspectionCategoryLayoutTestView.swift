@@ -54,9 +54,22 @@ enum InspectionCategoryLayoutFixtures {
         var third = try JSONSerialization.jsonObject(with: JSONEncoder().encode(building)) as! [String: Any]
         third["id"] = 3
         third["public_id"] = "job-3"
-        third["template"] = ["id": 3, "name": "Zweite Kontrolle", "version": 1]
+        third["template"] = ["id": 3, "name": "Zweite Kontrolle", "version": 1, "category": ["id": 2, "name": "Pumpen"]]
         let other = try JSONDecoder().decode(SafetyInspectionJob.self, from: JSONSerialization.data(withJSONObject: third))
-        return [try playgroundJob(), building, other]
+        var playground = try playgroundJob()
+        playground.suggestedDurationMinutes = 5
+        let ready = try [building, other].map { value in
+            var job = value
+            job.suggestedDurationMinutes = 5
+            job.progress = SafetyInspectionProgress(resultCount: 1, checkedCount: 1, defectCount: 0, photoCount: 0)
+            job.results = try JSONDecoder().decode([SafetyInspectionResult].self, from: Data("""
+            [{"id":\(job.id + 10),"public_id":"result-\(job.id + 10)","position_index":0,"title":"Kontrolle",
+              "required":true,"allow_not_present":true,"version":1,"photos":[],"state":"no_defect",
+              "photo_requirements":{"no_defect":false,"not_present":false,"defect_info":false,"defect_urgent":false}}]
+            """.utf8))
+            return job
+        }
+        return [playground] + ready
     }
 }
 

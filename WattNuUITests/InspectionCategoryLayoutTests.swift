@@ -98,6 +98,78 @@ final class InspectionCategoryLayoutTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["3 von 3 Prüfpunkten bewertet"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(building.waitForExistence(timeout: 5))
+        playground.tap()
+        completeInspection(in: app)
+        XCTAssertTrue(building.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(playground.exists)
+    }
+
+    @MainActor
+    func testCompletionFromMapClosesTheSheetAndOpensTheRemainingSelection() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--list-refresh-tests", "--inspections", "--inspection-navigation"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Pumpenweg 2"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["inspections.actions.map"].tap()
+        let marker = app.buttons["map.location:51.612:7.52"]
+        XCTAssertTrue(marker.waitForExistence(timeout: 20), app.debugDescription)
+        marker.tap()
+        let first = app.staticTexts["Prüfplan Pumpen"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5), app.debugDescription)
+        first.tap()
+        completeInspection(in: app)
+        XCTAssertTrue(app.navigationBars["Pumpenweg 2"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Zweite Kontrolle"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Spielplatz Nord"].waitForExistence(timeout: 5), app.debugDescription)
+    }
+
+    @MainActor
+    func testLeavingIncompleteReviewKeepsTheInspectionOpenWithoutNotice() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--list-refresh-tests", "--inspections", "--inspection-navigation"]
+        app.launch()
+        let playground = app.staticTexts["Spielplatz Nord"].firstMatch
+        XCTAssertTrue(playground.waitForExistence(timeout: 10), app.debugDescription)
+        playground.tap()
+        XCTAssertTrue(app.navigationBars["Prüfauftrag"].waitForExistence(timeout: 5))
+        let complete = app.buttons["inspection.complete"]
+        scrollTo(complete, in: app)
+        complete.tap()
+        let back = app.buttons["Zurück zur Prüfung"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5), app.debugDescription)
+        back.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Prüfauftrag"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["inspection.completed"].exists)
+    }
+
+    @MainActor
+    func testCompletionReturnsToSelectionThenToBuildingsInCurrentFolder() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--list-refresh-tests", "--categories", "--inspection-navigation"]
+        app.launch()
+        let folder = app.buttons["inspection.category.2"]
+        XCTAssertTrue(folder.waitForExistence(timeout: 10), app.debugDescription)
+        folder.tap()
+        let building = app.staticTexts["Pumpenweg 2"]
+        XCTAssertTrue(building.waitForExistence(timeout: 5), app.debugDescription)
+        building.tap()
+        let first = app.staticTexts["Prüfplan Pumpen"]
+        let second = app.staticTexts["Zweite Kontrolle"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5), app.debugDescription)
+        first.tap()
+        completeInspection(in: app)
+        XCTAssertTrue(app.navigationBars["Pumpenweg 2"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(second.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(first.exists)
+        XCTAssertTrue(app.descendants(matching: .any)["inspection.completed"].waitForNonExistence(timeout: 6))
+
+        second.tap()
+        completeInspection(in: app)
+        XCTAssertTrue(app.navigationBars["Pumpen"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Keine passenden Gebäude"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(building.exists)
     }
 
     @MainActor
@@ -173,6 +245,23 @@ final class InspectionCategoryLayoutTests: XCTestCase {
         toggleSwitch("layout.allowsNotPresent", in: app)
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: action)
         XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 5), .completed, app.debugDescription)
+    }
+
+    @MainActor
+    private func completeInspection(in app: XCUIApplication) {
+        XCTAssertTrue(app.navigationBars["Prüfauftrag"].waitForExistence(timeout: 5), app.debugDescription)
+        let complete = app.buttons["inspection.complete"]
+        scrollTo(complete, in: app)
+        complete.tap()
+        let confirm = app.buttons.matching(
+            NSPredicate(format: "label == %@ AND identifier != %@", "Prüfung abschließen", "inspection.complete")
+        ).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), app.debugDescription)
+        confirm.tap()
+        let notice = app.descendants(matching: .any)["inspection.completed"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(notice.label, "Prüfung abgeschlossen")
+        XCTAssertTrue(app.navigationBars["Prüfauftrag"].waitForNonExistence(timeout: 5), app.debugDescription)
     }
 
     @MainActor

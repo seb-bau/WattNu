@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import WattNu
 
@@ -182,6 +183,61 @@ struct InspectionListRefreshTests {
                 try store.markNotPresent(jobId: job.id, target: equipment, reason: "Veraltet", confirmReplacement: true)
             }
             #expect(store.pendingCount == 3)
+        }
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func offlineCompletionReturnsToTheRemainingInspectionsThenTheObjectList(playground: Bool, folders: Bool) async throws {
+        try await withClient { client, backend in
+            var jobs = try InspectionCategoryLayoutFixtures.navigationJobs()
+            if playground {
+                let place = jobs[0]
+                jobs[0] = try InspectionCategoryLayoutFixtures.jobs()[0]
+                for index in 1...2 {
+                    jobs[index].object = place.object
+                    jobs[index].playground = place.playground
+                }
+            } else {
+                jobs[2].object = try JSONDecoder().decode(SafetyInspectionObjectSummary.self, from: Data("""
+                {"level":"use_unit","erp_id":9,"building_erp_id":2,"economic_unit_erp_id":7,"has_coordinates":false}
+                """.utf8))
+            }
+            jobs[1].results?[0].state = "defect_info"
+            jobs[1].results?[0].note = "Befund"
+            jobs[2].status = "in_progress"
+            let items = try JSONSerialization.jsonObject(with: JSONEncoder().encode(jobs))
+            backend.inspectionDetails = try JSONSerialization.data(withJSONObject: ["items": items, "unavailable_ids": []])
+            for job in jobs {
+                _ = try await client.fetchSafetyInspection(id: job.id)
+            }
+            backend.connectionError = URLError(.notConnectedToInternet)
+            let store = try #require(client.safetyInspectionStore)
+            let preferences = UserPreferencesStore()
+            preferences.inspectionCategoriesAsFolders = folders
+            preferences.inspectionStatusFilter = .all
+            let navigation = AppNavigationStore(preferences: preferences)
+            let listDepth = folders ? 1 : 0
+            navigation.returnAfterCompletingInspection(jobs[1], in: store)
+            #expect(navigation.inspectionCompletionNotice == nil)
+            #expect(navigation.selectedTab == .commissions)
+
+            let first = try await client.completeSafetyInspection(jobId: jobs[1].id, overallNote: nil, durationMinutes: 5)
+            #expect(first.status == "completed_with_defects")
+            navigation.returnAfterCompletingInspection(first, in: store)
+            #expect(navigation.selectedTab == .safetyInspections)
+            #expect(navigation.safetyInspectionPath.count == listDepth + 1)
+            let notice = try #require(navigation.inspectionCompletionNotice)
+
+            preferences.values.inspectionTemplateId = first.template.id
+            navigation.returnAfterCompletingInspection(first, in: store)
+            #expect(navigation.safetyInspectionPath.count == listDepth)
+            preferences.values.inspectionTemplateId = nil
+
+            let last = try await client.completeSafetyInspection(jobId: jobs[2].id, overallNote: nil, durationMinutes: 5)
+            navigation.returnAfterCompletingInspection(last, in: store)
+            #expect(navigation.safetyInspectionPath.count == listDepth)
+            #expect(navigation.inspectionCompletionNotice != nil)
+            #expect(navigation.inspectionCompletionNotice != notice)
         }
     }
 
