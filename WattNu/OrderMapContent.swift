@@ -110,7 +110,7 @@ struct OrderMapInput: Equatable {
     let currentUserId: Int?
 
     func content() -> OrderMapContent {
-        let selectedJobs = mode == .commissions ? [] : safetyInspections.filter { job in
+        let selectedJobs = mode.showsInspections ? safetyInspections.filter { job in
             let matchesOwner: Bool
             switch owner {
             case .mine: matchesOwner = job.assignedUser?.id == currentUserId
@@ -118,11 +118,11 @@ struct OrderMapInput: Equatable {
             case .all: matchesOwner = true
             }
             return matchesOwner && status.matches(job) && job.matchesSearch(searchText)
-        }
+        } : []
         return OrderMapContent(
-            commissions: mode == .safetyInspections ? [] : commissions,
+            commissions: mode.showsCommissions ? commissions : [],
             safetyInspections: selectedJobs,
-            points: points
+            points: mode.showsMapPoints ? points : []
         )
     }
 }
@@ -130,15 +130,18 @@ struct OrderMapInput: Equatable {
 enum MapDisplayMode: String, CaseIterable, Identifiable {
     case commissions
     case safetyInspections
-    case both
+    case all
 
     var id: String { rawValue }
+    var showsCommissions: Bool { self != .safetyInspections }
+    var showsInspections: Bool { self != .commissions }
+    var showsMapPoints: Bool { self == .all }
 
     var label: String {
         switch self {
         case .commissions: return "Aufträge"
         case .safetyInspections: return "Prüfungen"
-        case .both: return "Beides"
+        case .all: return "Alles"
         }
     }
 }

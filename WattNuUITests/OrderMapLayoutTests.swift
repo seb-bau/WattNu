@@ -13,6 +13,7 @@ final class OrderMapLayoutTests: XCTestCase {
         app.launch()
         defer { XCUIDevice.shared.orientation = .portrait }
         XCTAssertTrue(app.staticTexts["Prüfungen: 40"].waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["map.commissionCount"].exists)
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
             XCUIDevice.shared.orientation = orientation
             let location = app.buttons["map.userLocation"]
@@ -25,8 +26,8 @@ final class OrderMapLayoutTests: XCTestCase {
         }
         app.segmentedControls["map.displayMode"].buttons["Aufträge"].tap()
         XCTAssertTrue(app.staticTexts["Aufträge: 10"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Prüfungen: 0"].exists)
-        app.segmentedControls["map.displayMode"].buttons["Beides"].tap()
+        XCTAssertFalse(app.staticTexts["map.inspectionCount"].exists)
+        app.segmentedControls["map.displayMode"].buttons["Alles"].tap()
         XCTAssertTrue(app.staticTexts["Prüfungen: 40"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Aufträge: 10"].exists)
     }
@@ -36,9 +37,9 @@ final class OrderMapLayoutTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--map-tests", "--map-point-details"]
         app.launch()
-        let both = app.segmentedControls["map.displayMode"].buttons["Beides"]
-        XCTAssertTrue(both.waitForExistence(timeout: 10))
-        both.tap()
+        let allButton = app.segmentedControls["map.displayMode"].buttons["Alles"]
+        XCTAssertTrue(allButton.waitForExistence(timeout: 10))
+        allButton.tap()
         XCTAssertTrue(app.staticTexts["Aufträge: 10"].waitForExistence(timeout: 5))
         let marker = app.buttons["map.location:51.61:7.52"]
         XCTAssertTrue(marker.waitForExistence(timeout: 20), app.debugDescription)
@@ -53,6 +54,16 @@ final class OrderMapLayoutTests: XCTestCase {
         app.launchArguments = ["--map-tests", "--map-point-details", "--map-navigation-fallback"]
         app.launch()
         let point = app.buttons["map.point.7"]
+        let modes = app.segmentedControls["map.displayMode"]
+        XCTAssertTrue(app.staticTexts["Prüfungen: 1"].waitForExistence(timeout: 10))
+        XCTAssertFalse(point.exists)
+        for mode in ["Aufträge", "Prüfungen"] {
+            modes.buttons["Alles"].tap()
+            XCTAssertTrue(point.waitForExistence(timeout: 10), app.debugDescription)
+            modes.buttons[mode].tap()
+            XCTAssertTrue(point.waitForNonExistence(timeout: 5), app.debugDescription)
+        }
+        modes.buttons["Alles"].tap()
         XCTAssertTrue(point.waitForExistence(timeout: 20), app.debugDescription)
         point.tap()
         XCTAssertTrue(app.staticTexts["Zwei Ladepunkte"].waitForExistence(timeout: 5), app.debugDescription)

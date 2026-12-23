@@ -41,7 +41,7 @@ struct OrderMapTests {
         #expect(marker.accessibilityLabel == "Auftrag 5. 1 Auftrag")
     }
 
-    @Test func filteringKeepsBackendPointsInEveryMode() throws {
+    @Test func onlyAllModeIncludesBackendPointsAndKeepsInspectionFilters() throws {
         let jobs = [
             try OrderMapFixtures.job(1, title: "Spielplatz"),
             try OrderMapFixtures.job(2, ownerId: 2, title: "Spielplatz"),
@@ -54,7 +54,7 @@ struct OrderMapTests {
                 points: [OrderMapFixtures.point], mode: mode, owner: .mine, status: .active,
                 searchText: "Spielplatz", currentUserId: 1
             ).content()
-            #expect(content.points == [OrderMapFixtures.point])
+            #expect(content.points == (mode == .all ? [OrderMapFixtures.point] : []))
             #expect(content.counts.inspections == (mode == .commissions ? 0 : 1))
             #expect(content.counts.commissions == (mode == .safetyInspections ? 0 : 1))
         }
