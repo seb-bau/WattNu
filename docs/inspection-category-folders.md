@@ -10,13 +10,22 @@ Die Option „Prüfkategorien als Ordner anzeigen“ gilt pro Benutzer und Backe
 
 In der bisherigen Listenansicht zeigt die Kategorie-Auswahl ebenfalls die Symbole. Die Auftragsansichten werden nicht geändert.
 
+## Einstellungen für Prüfungen
+
+Unter „Einstellungen → Prüfungen“ stehen die Ordneransicht, die beiden folgenden Schalter und das erneute Einlesen der Kategorie-Symbole zusammen. Die Schalter gelten pro Benutzer und Backend auf diesem Gerät.
+
+- **Alle Prüfbausteine ausklappen** ist zunächst ausgeschaltet. Ist der Schalter aktiv, öffnen sich auch gemeinsame Bausteine beim Aufrufen einer Prüfung. Jeder Baustein lässt sich weiterhin einzeln auf- und zuklappen. Beim Aktualisieren derselben Prüfung bleibt diese Auswahl erhalten.
+- **„Besuch / Wiedervorlage“ anzeigen** ist zunächst eingeschaltet. Ausschalten blendet die gesamte Schaltfläche in der Bereichsliste und in direkt geöffneten Prüfungen aus, einschließlich „Kein Zugang melden“. Vorhandene Vermerke und die Filter bleiben sichtbar.
+
 ## Vom Gebäude zur Prüfung
 
-Ist in der gefilterten Liste genau eine Prüfung für das Gebäude oder den Spielplatz sichtbar, öffnet ein Tipp direkt den Prüfauftrag. „Besuch / Wiedervorlage“ bleibt bei bearbeitbaren offenen Prüfungen dort verfügbar. Zurück führt direkt in die bisherige Liste. Bei mehreren Prüfungen klappt WattNu den einzigen sichtbaren Bereich automatisch auf. Manuelles Zuklappen bleibt beim Aktualisieren derselben Bereiche erhalten.
+Ist in der gefilterten Liste genau eine Prüfung für das Gebäude oder den Spielplatz sichtbar, öffnet ein Tipp direkt den Prüfauftrag. Zurück führt direkt in die bisherige Liste. Bei mehreren Prüfungen klappt WattNu den einzigen sichtbaren Bereich automatisch auf. Manuelles Zuklappen bleibt beim Aktualisieren derselben Bereiche erhalten.
 
 ## Spielgeräte prüfen
 
-Jedes Gerät hat eine gemeinsame Überschrift. Darunter stehen die eingeklappten gemeinsamen Bausteine und die gerätespezifischen Prüfpunkte in der vorgesehenen Reihenfolge. „Alle nicht vorhanden“ in einem Baustein betrifft weiterhin nur dessen offene Punkte.
+Jedes Gerät hat eine gemeinsame Überschrift. Darunter stehen die gemeinsamen Bausteine und die gerätespezifischen Prüfpunkte in der vorgesehenen Reihenfolge.
+
+„Alle nicht vorhanden“ setzt die zulässigen offenen Punkte des Bausteins sofort auf „Nicht vorhanden“. Benötigt mindestens einer dieser Punkte eine Begründung, fragt WattNu sie vor dem Speichern einmal ab. Nach erfolgreichem Speichern klappt nur dieser Baustein zu, auch bei aktivierter automatischer Ausklappfunktion. Bei Abbruch oder einem Fehler bleibt er offen.
 
 „Gerät nicht vorhanden“ berücksichtigt alle zulässigen Punkte des Geräts, auch in eingeklappten Bausteinen. Verlangt ein Punkt eine Begründung, wird sie einmal eingegeben und bei allen einbezogenen Punkten ergänzt. Bereits vorhandene Notizen und Fotos bleiben erhalten. Für vorhandene Bewertungen zeigt WattNu die Anzahl der betroffenen Bewertungen und Mängel an. Erst „Bewertungen ersetzen“ bestätigt den Wechsel. Ausgenommene Punkte, gesperrte Antworten und Punkte ohne erforderliches Foto bleiben unverändert.
 

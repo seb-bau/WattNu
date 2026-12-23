@@ -1,6 +1,19 @@
 import SwiftUI
 import UIKit
 
+struct InspectionDisplayOptions: View {
+    @ObservedObject private var preferences = UserPreferencesStore.shared
+
+    var body: some View {
+        Toggle("Prüfkategorien als Ordner anzeigen", isOn: $preferences.inspectionCategoriesAsFolders)
+            .accessibilityIdentifier("inspection.categoryFolders")
+        Toggle("Alle Prüfbausteine ausklappen", isOn: $preferences.expandAllInspectionBlocks)
+            .accessibilityIdentifier("inspection.expandAllBlocks")
+        Toggle("„Besuch / Wiedervorlage“ anzeigen", isOn: $preferences.showInspectionVisitActions)
+            .accessibilityIdentifier("inspection.showVisitActions")
+    }
+}
+
 struct AppSettingsView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var localSettings: LocalAppSettings
@@ -130,8 +143,7 @@ struct AppSettingsView: View {
                 }
 
                 Section {
-                    Toggle("Prüfkategorien als Ordner anzeigen", isOn: $preferences.inspectionCategoriesAsFolders)
-                        .accessibilityIdentifier("inspection.categoryFolders")
+                    InspectionDisplayOptions()
                     Button {
                         Task { await reloadCategoryIcons() }
                     } label: {
@@ -150,7 +162,7 @@ struct AppSettingsView: View {
                 } header: {
                     Text("Prüfungen")
                 } footer: {
-                    Text("Die Ordneransicht zeigt zuerst die Prüfkategorien und danach deren Prüfungen. Symbole werden einmalig gespeichert und nur auf Wunsch neu eingelesen. Die Auswahl gilt für Ihren Benutzer auf diesem Gerät.")
+                    Text("Die Auswahl gilt für Ihren Benutzer auf diesem Gerät. Über „Besuch / Wiedervorlage“ können Sie auch fehlenden Zugang melden. Kategorie-Symbole werden nur auf Wunsch neu eingelesen.")
                 }
 
                 Section("Darstellung") {
