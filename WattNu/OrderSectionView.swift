@@ -414,7 +414,7 @@ struct OrderSectionView: View {
                     .textSelection(.enabled)
 
                 Button {
-                    openDirections(to: address)
+                    MapDirections(destination: address)?.open(using: openURL)
                 } label: {
                     Image(systemName: "location.fill")
                         .frame(width: 44, height: 44)
@@ -426,28 +426,6 @@ struct OrderSectionView: View {
             .font(.subheadline)
         } else {
             DetailRowView(title: commission.addressLabel, value: "-")
-        }
-    }
-
-    private func openDirections(to address: String) {
-        var components = URLComponents()
-        components.scheme = "geo-navigation"
-        components.host = ""
-        components.path = "/directions"
-        components.queryItems = [URLQueryItem(name: "destination", value: address)]
-        components.percentEncodedQuery = components.percentEncodedQuery?
-            .replacingOccurrences(of: "+", with: "%2B")
-
-        guard let navigationURL = components.url else { return }
-
-        components.scheme = "https"
-        components.host = "maps.apple.com"
-        let appleMapsURL = components.url
-
-        openURL(navigationURL) { accepted in
-            if !accepted, let appleMapsURL {
-                openURL(appleMapsURL)
-            }
         }
     }
 }

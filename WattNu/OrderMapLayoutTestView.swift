@@ -48,6 +48,7 @@ struct OrderMapLayoutTestView: View {
     @State private var jobs: [SafetyInspectionJob] = []
     @State private var commissions: [Commission] = []
     @State private var isPrepared = false
+    @State private var navigationRequests: [URL] = []
 
     var body: some View {
         NavigationStack {
@@ -67,6 +68,20 @@ struct OrderMapLayoutTestView: View {
         .environmentObject(session.inspectionStore)
         .environmentObject(navigation)
         .environmentObject(locationStore)
+        .environment(\.openURL, OpenURLAction { url in
+            navigationRequests.append(url)
+            if url.scheme == "geo-navigation", ProcessInfo.processInfo.arguments.contains("--map-navigation-fallback") {
+                return .discarded
+            }
+            return .handled
+        })
+        .overlay(alignment: .bottomLeading) {
+            if !navigationRequests.isEmpty {
+                Text("Navigationsanfragen: \(navigationRequests.count)")
+                    .accessibilityIdentifier("map.navigationRequests")
+                    .accessibilityValue(navigationRequests.map(\.absoluteString).joined(separator: "\n"))
+            }
+        }
         .task {
             guard !isPrepared else { return }
             session.user = AppUser(id: 1, email: "test@example.invalid", displayName: "Prüfer", craftsmanErpId: 1, isAdmin: false, isForeman: false)

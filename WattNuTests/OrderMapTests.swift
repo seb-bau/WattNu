@@ -7,6 +7,20 @@ import UIKit
 
 @MainActor
 struct OrderMapTests {
+    @Test func eachPositionUsesItsOwnMarkerCoordinatesForDirections() throws {
+        let playground = try OrderMapFixtures.job(1, latitude: 51.6101234, longitude: -7.5209874, level: "playground")
+        let order = try OrderMapFixtures.commission(2, latitude: 51.610123, longitude: -7.520987)
+        let other = try OrderMapFixtures.job(3, latitude: 51.62, longitude: 7.53)
+        let content = OrderMapContent(commissions: [order], safetyInspections: [playground, other])
+        #expect(content.locations.count == 2)
+        let destinations = try content.locations.map { location in
+            let directions = try #require(MapDirections(coordinate: location.coordinate))
+            let components = try #require(URLComponents(url: directions.navigationURL, resolvingAgainstBaseURL: false))
+            return try #require(components.queryItems?.first?.value)
+        }
+        #expect(destinations == ["51.610123,-7.520987", "51.62,7.53"])
+    }
+
     @Test func sharedPositionsAndClustersCountJobsRatherThanLocations() throws {
         let jobs = [try OrderMapFixtures.job(1, overdue: true), try OrderMapFixtures.job(2), try OrderMapFixtures.job(3, latitude: 51.62)]
         let content = OrderMapContent(commissions: [try OrderMapFixtures.commission(4)], safetyInspections: jobs)

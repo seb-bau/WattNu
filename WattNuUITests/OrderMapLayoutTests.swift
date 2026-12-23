@@ -32,16 +32,52 @@ final class OrderMapLayoutTests: XCTestCase {
     }
 
     @MainActor
-    func testBackendMapPointKeepsItsDetailsAndDirections() throws {
+    func testSharedMarkerOpensDefaultNavigationOnceForItsPosition() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--map-tests", "--map-point-details"]
+        app.launch()
+        let both = app.segmentedControls["map.displayMode"].buttons["Beides"]
+        XCTAssertTrue(both.waitForExistence(timeout: 10))
+        both.tap()
+        XCTAssertTrue(app.staticTexts["Aufträge: 10"].waitForExistence(timeout: 5))
+        let marker = app.buttons["map.location:51.61:7.52"]
+        XCTAssertTrue(marker.waitForExistence(timeout: 20), app.debugDescription)
+        marker.tap()
+        XCTAssertTrue(app.navigationBars["Einträge auf der Karte"].waitForExistence(timeout: 5))
+        try checkNavigation(in: app, destination: "51.61,7.52", schemes: ["geo-navigation"])
+    }
+
+    @MainActor
+    func testBackendMapPointKeepsItsDetailsAndFallsBackToAppleMaps() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--map-tests", "--map-point-details", "--map-navigation-fallback"]
         app.launch()
         let point = app.buttons["map.point.7"]
         XCTAssertTrue(point.waitForExistence(timeout: 20), app.debugDescription)
         point.tap()
         XCTAssertTrue(app.staticTexts["Zwei Ladepunkte"].waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertTrue(app.links["Route anzeigen"].exists || app.buttons["Route anzeigen"].exists)
+        try checkNavigation(in: app, destination: "51.6109,7.5219", schemes: ["geo-navigation", "https"])
+    }
+
+    @MainActor
+    private func checkNavigation(in app: XCUIApplication, destination: String, schemes: [String]) throws {
+        let button = app.buttons["map.navigate"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(app.buttons.matching(identifier: "map.navigate").count, 1)
+        XCTAssertEqual(button.label, "Navigation starten")
+        XCTAssertTrue(button.isHittable)
+        button.tap()
         app.buttons["Schließen"].tap()
         XCTAssertTrue(app.buttons["map.overview"].waitForExistence(timeout: 5))
+        let requests = app.staticTexts["map.navigationRequests"]
+        XCTAssertTrue(requests.waitForExistence(timeout: 5), app.debugDescription)
+        let value = try XCTUnwrap(requests.value as? String)
+        let urls = try value.components(separatedBy: "\n").map { try XCTUnwrap(URLComponents(string: $0)) }
+        XCTAssertEqual(urls.compactMap(\.scheme), schemes)
+        for url in urls {
+            XCTAssertEqual(url.path, "/directions")
+            XCTAssertEqual(url.queryItems, [URLQueryItem(name: "destination", value: destination)])
+            if url.scheme == "https" { XCTAssertEqual(url.host, "maps.apple.com") }
+        }
     }
 }
