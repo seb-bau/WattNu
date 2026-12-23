@@ -2,6 +2,20 @@
 
 iOS-App für Aufträge und Sicherheitsprüfungen mit dem Backend [datlaeuft](https://github.com/seb-bau/datlaeuft).
 
+## Alle Tests lokal auf dem Mac ausführen
+
+Öffne Xcode nach der Installation einmal und installiere unter **Settings → Components** eine iOS-Simulatorlaufzeit ab 18.6. Das Skript benötigt außerdem Python 3. Beim ersten Lauf lädt Xcode die Swift-Pakete über das Internet.
+
+Starte im Projektordner folgenden Befehl.
+
+```bash
+./test.sh
+```
+
+Das Skript erstellt ein temporäres iPad, bevorzugt ein iPad mini (A17 Pro) mit iOS 26.2 wie im GitHub-Workflow. Fehlt diese Laufzeit, verwendet es die neueste passende installierte Version. Vorhandene Simulatoren bleiben unverändert. Nach dem Lauf entfernt das Skript das Testgerät.
+
+Xcode kompiliert einmal und führt die vollständigen Testziele `WattNuTests` und `WattNuUITests` nacheinander aus. Auch nach fehlgeschlagenen Tests der Fachlogik startet die UI-Prüfung. Das Terminal zeigt die Zusammenfassung und den Ordner mit den Protokollen unter `~/Library/Caches/WattNu/Tests/`. Die beiden `.xcresult`-Berichte lassen sich per Doppelklick in Xcode öffnen. Bei Fehlern oder fehlenden Testergebnissen endet der Befehl mit einem Fehlerstatus.
+
 ## Auftragsreiter
 
 Die Standardreihenfolge in der Auftragsdetailansicht ist **Auftrag → Zeit → Infos → Fotos → Lager → Verlauf**.
