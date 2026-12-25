@@ -200,7 +200,7 @@ struct SafetyInspectionDetailView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             TextField(
-                                "Gesamthinweis",
+                                "Notizen / Hinweise",
                                 text: $overallNote,
                                 axis: .vertical
                             )
