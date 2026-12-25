@@ -38,10 +38,12 @@ struct CommissionCompletionView: View {
     }
 
     var body: some View {
+        let completionQuestion: LocalizedStringKey = "Konnte der Auftrag vollumfänglich abgeschlossen werden?"
+
         Form {
-            Section("Abschluss") {
+            Section {
                 Picker(
-                    "Konnte der Auftrag abgeschlossen werden?",
+                    completionQuestion,
                     selection: $completed
                 ) {
                     Text("Ja")
@@ -51,6 +53,11 @@ struct CommissionCompletionView: View {
                         .tag(false)
                 }
                 .pickerStyle(.segmented)
+            } header: {
+                Text(completionQuestion)
+                    .textCase(nil)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if completed {
