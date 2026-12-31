@@ -115,7 +115,7 @@ struct LoginSetupConfigurationTests {
         }
     }
 
-    @Test(arguments: ["http", "https"])
+    @Test(arguments: ["http", "https", "HTTPS", "ftp"])
     func backendRedirectsRequireHTTPS(scheme: String) async throws {
         let networkSession = makeNetworkSession()
         defer { networkSession.invalidateAndCancel() }
@@ -124,13 +124,19 @@ struct LoginSetupConfigurationTests {
         let response = try #require(HTTPURLResponse(
             url: source, statusCode: 302, httpVersion: nil, headerFields: ["Location": target.absoluteString]
         ))
-        let redirect = await HTTPSRedirectDelegate().urlSession(
-            networkSession,
-            task: networkSession.dataTask(with: source),
-            willPerformHTTPRedirection: response,
-            newRequest: URLRequest(url: target)
-        )
-        #expect(redirect?.url == (scheme == "https" ? target : nil))
+        let request = URLRequest(url: target)
+        let expected = scheme.lowercased() == "https" ? request : nil
+        await confirmation(expectedCount: 1) { completed in
+            HTTPSRedirectDelegate().urlSession(
+                networkSession,
+                task: networkSession.dataTask(with: source),
+                willPerformHTTPRedirection: response,
+                newRequest: request
+            ) { redirect in
+                #expect(redirect == expected)
+                completed()
+            }
+        }
     }
 
     @Test(arguments: ["microsoft", "password"])
