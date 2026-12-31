@@ -75,7 +75,7 @@ final class SessionStore: ObservableObject {
     init(apiClient: APIClient? = nil) {
         let settings = LocalAppSettings()
         self.localSettings = settings
-        self.apiClient = apiClient ?? APIClient(baseURL: settings.baseURL ?? URL(string: "http://127.0.0.1:5000")!)
+        self.apiClient = apiClient ?? APIClient(baseURL: settings.baseURL ?? URL(string: "about:blank")!)
         self.accessToken = tokenStore.readToken()
         self.user = Self.readStoredUser()
         self.apiClient.accessToken = accessToken
@@ -151,9 +151,7 @@ final class SessionStore: ObservableObject {
     func loadMobileConfig() async {
         guard !Task.isCancelled else { return }
 
-        guard let baseURL = localSettings.baseURL,
-              ["http", "https"].contains(baseURL.scheme?.lowercased() ?? ""),
-              baseURL.host?.isEmpty == false else {
+        guard localSettings.backendAddress != nil else {
             mobileConfigRequestID = nil
             mobileConfig = nil
             mobileConfigErrorMessage = APIError.invalidBaseURL.localizedDescription
@@ -194,7 +192,7 @@ final class SessionStore: ObservableObject {
             let config = try await configuration.fetchMobileConfig()
             guard !Task.isCancelled, !isAuthenticated else { return false }
             clearSession()
-            localSettings.baseURLString = configuration.baseURL.absoluteString
+            localSettings.backendAddress = configuration.backendAddress
             applyCurrentBaseURL()
             mobileConfigRequestID = nil
             mobileConfig = config
