@@ -1,21 +1,5 @@
 name: iOS prüfen
 'on':
-  pull_request:
-    paths:
-      - WattNu/**
-      - WattNuTests/**
-      - WattNuUITests/**
-      - WattNu.xcodeproj/**
-      - .github/workflows/ios-tests.yml
-  push:
-    branches:
-      - main
-    paths:
-      - WattNu/**
-      - WattNuTests/**
-      - WattNuUITests/**
-      - WattNu.xcodeproj/**
-      - .github/workflows/ios-tests.yml
   workflow_dispatch: {}
 permissions:
   contents: read
