@@ -121,7 +121,7 @@ final class SessionStore: ObservableObject {
         let inspectionEntries = inspectionStore.synchronizationItems.compactMap { item in
             SynchronizationReportEntry(item: item, module: "inspections", now: now)
         }
-        let preparationEntries = commissionStore.preparationIssues.map(SynchronizationReportEntry.init(issue:))
+        let preparationEntries = commissionStore.preparationIssues(in: SynchronizationWindow(now: now)).map(SynchronizationReportEntry.init(issue:))
         let report = SynchronizationReport(
             deviceID: PushNotificationManager.shared.installationId,
             appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",

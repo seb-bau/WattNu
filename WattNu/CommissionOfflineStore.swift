@@ -11,7 +11,7 @@ final class CommissionOfflineStore: ObservableObject {
     @Published private(set) var isSyncing = false
     @Published private(set) var message = ""
     @Published private(set) var preparationMessage = ""
-    @Published private(set) var deliveryIssues: [String] = []
+    @Published private(set) var deliveryIssues: [SynchronizationDeliveryIssue] = []
     @Published private(set) var sendingGroups: Set<Int> = []
     private(set) var snapshot = CommissionOfflineSnapshot() {
         didSet { resourceOverlay = nil }
@@ -1426,8 +1426,9 @@ extension CommissionOfflineStore {
         }
     }
 
-    var preparationIssues: [SynchronizationPreparationIssue] {
-        let groups = Dictionary(grouping: snapshot.preparationErrors.keys) { key in
+    func preparationIssues(in window: SynchronizationWindow = SynchronizationWindow(now: Date())) -> [SynchronizationPreparationIssue] {
+        let keys = snapshot.preparationErrors.keys.filter { window.contains(snapshot.preparationErrorDates?[$0]) }
+        let groups = Dictionary(grouping: keys) { key in
             let path = resourceForKey(key).path
             if path == "/api/my-time" { return path }
             return commissionID(for: path).map { "/api/commissions/\($0)" } ?? key
@@ -1580,7 +1581,7 @@ extension CommissionOfflineStore {
         do {
             let data = try await transport.commissionRemoteData(path: "/api/mobile/delivery-issues")
             guard generation == expected else { return }
-            deliveryIssues = (try CommissionOfflineJSON.object(data)["items"] as? [[String: Any]] ?? []).compactMap { $0["message"] as? String }
+            deliveryIssues = (try CommissionOfflineJSON.object(data)["items"] as? [[String: Any]] ?? []).compactMap(SynchronizationDeliveryIssue.init)
         } catch { if generation == expected, !error.isRequestCancellation { message = error.localizedDescription } }
     }
 }

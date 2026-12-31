@@ -1,6 +1,37 @@
 import CryptoKit
 import Foundation
 
+struct SynchronizationWindow {
+    static let days = 20
+    private let dates: ClosedRange<Date>
+
+    init(now: Date) {
+        dates = now.addingTimeInterval(-TimeInterval(Self.days * 24 * 60 * 60))...now
+    }
+
+    func contains(_ date: Date?) -> Bool {
+        guard let date else { return false }
+        return dates.contains(date)
+    }
+
+    func isOlderError(_ error: String?, createdAt: Date) -> Bool {
+        error != nil && createdAt < dates.lowerBound
+    }
+}
+
+struct SynchronizationDeliveryIssue {
+    let createdAt: Date
+    let message: String
+
+    init?(_ item: [String: Any]) {
+        guard let timestamp = item["created_at"] as? String,
+              let date = Formatters.synchronizationDate(timestamp),
+              let message = item["message"] as? String else { return nil }
+        createdAt = date
+        self.message = message
+    }
+}
+
 struct SynchronizationRequest: Codable, Hashable {
     let method: String
     let path: String
@@ -60,7 +91,8 @@ struct SynchronizationReportEntry: Encodable {
     }
 
     init?(item: SynchronizationItem, module: String, now: Date) {
-        guard item.error != nil || now.timeIntervalSince(item.createdAt) >= 5 * 60 else { return nil }
+        guard SynchronizationWindow(now: now).contains(item.createdAt),
+              item.error != nil || now.timeIntervalSince(item.createdAt) >= 5 * 60 else { return nil }
         self.module = module
         title = item.title
         entityID = item.entityID > 0 ? item.entityID : nil

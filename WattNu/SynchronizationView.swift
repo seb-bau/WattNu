@@ -89,19 +89,29 @@ struct SynchronizationView: View {
         var errorCode: String? = nil
     }
 
-    var body: some View {
-        List {
+    private let olderChanges: Bool
+
+    init(olderChanges: Bool = false) {
+        self.olderChanges = olderChanges
+    }
+
+    private func recentChanges(in window: SynchronizationWindow, inspectionItems: [SynchronizationItem]) -> some View {
+        let operations = commissions.snapshot.operations.filter { window.contains($0.createdAt) }
+        let items = inspectionItems.filter { window.contains($0.createdAt) }
+        let issues = commissions.preparationIssues(in: window)
+        let deliveries = commissions.deliveryIssues.filter { window.contains($0.createdAt) }
+        return List {
             Section("Aufträge") {
-                statusRow(isSyncing: commissions.isSyncing, pending: commissions.snapshot.operations.count, lastSync: commissions.snapshot.lastSynchronizedAt)
+                statusRow(isSyncing: commissions.isSyncing, pending: operations.count, lastSync: commissions.snapshot.lastSynchronizedAt)
                 if !commissions.message.isEmpty { Text(commissions.message).font(.footnote).foregroundStyle(.secondary) }
-                ForEach(commissions.snapshot.operations) { operation in
+                ForEach(operations) { operation in
                     entry(SynchronizationItem(operation: operation), module: "commissions")
                 }
-                if !commissions.preparationMessage.isEmpty || !commissions.preparationIssues.isEmpty {
+                if !commissions.preparationMessage.isEmpty || !issues.isEmpty {
                     Text("Datenaktualisierung").font(.subheadline).bold()
                 }
                 if !commissions.preparationMessage.isEmpty { Text(commissions.preparationMessage).font(.footnote).foregroundStyle(.secondary) }
-                ForEach(commissions.preparationIssues) { issue in
+                ForEach(issues) { issue in
                     DisclosureGroup(issue.title) {
                         if issue.paths.count > 1 {
                             Text(issue.id == "/api/my-time" ? "\(issue.paths.count) Tagesübersichten betroffen." : "\(issue.paths.count) Datenbereiche betroffen.").font(.footnote)
@@ -112,19 +122,25 @@ struct SynchronizationView: View {
                         }
                     }
                 }
-                ForEach(Array(commissions.deliveryIssues.enumerated()), id: \.offset) { _, issue in
-                    Label(issue, systemImage: "exclamationmark.triangle").font(.footnote)
+                ForEach(Array(deliveries.enumerated()), id: \.offset) { _, issue in
+                    Label(issue.message, systemImage: "exclamationmark.triangle").font(.footnote)
                 }
             }
 
             Section("Verkehrssicherung") {
-                statusRow(isSyncing: inspections.isSyncing, pending: inspections.pendingCount, lastSync: inspections.lastSynchronizationDate)
+                statusRow(isSyncing: inspections.isSyncing, pending: items.count, lastSync: inspections.lastSynchronizationDate)
                 if !inspections.message.isEmpty { Text(inspections.message).font(.footnote).foregroundStyle(.secondary) }
                 if !inspections.preparationText.isEmpty { Text(inspections.preparationText).font(.footnote).foregroundStyle(.secondary) }
-                ForEach(inspections.synchronizationItems) { item in entry(item, module: "inspections") }
+                ForEach(items) { item in entry(item, module: "inspections") }
             }
 
             Section {
+                if commissions.snapshot.operations.contains(where: { window.isOlderError($0.error, createdAt: $0.createdAt) })
+                    || inspectionItems.contains(where: { window.isOlderError($0.error, createdAt: $0.createdAt) }) {
+                    NavigationLink("Ältere Änderungen bearbeiten") {
+                        SynchronizationView(olderChanges: true)
+                    }
+                }
                 Button("Synchronisierung erneut versuchen") {
                     do {
                         try commissions.retrySynchronization()
@@ -134,13 +150,32 @@ struct SynchronizationView: View {
                 }
                 .disabled(isResolving)
             } footer: {
-                Text("Diese Seite zeigt ausstehende Änderungen und Probleme des angemeldeten Kontos auf diesem Gerät. Die Übertragung wird bei aktiver App automatisch fortgesetzt.")
+                Text("Diese Seite zeigt ausstehende Änderungen und Probleme der letzten \(SynchronizationWindow.days) Tage. Die Übertragung wird bei aktiver App automatisch fortgesetzt.")
             }
         }
-        .navigationTitle("Synchronisierung")
+    }
+
+    var body: some View {
+        TimelineView(.everyMinute) { _ in
+            let window = SynchronizationWindow(now: Date())
+            let inspectionItems = inspections.synchronizationItems
+            if olderChanges {
+                List {
+                    ForEach(commissions.snapshot.operations.filter { window.isOlderError($0.error, createdAt: $0.createdAt) }) { operation in
+                        entry(SynchronizationItem(operation: operation), module: "commissions")
+                    }
+                    ForEach(inspectionItems.filter { window.isOlderError($0.error, createdAt: $0.createdAt) }) { item in
+                        entry(item, module: "inspections")
+                    }
+                }
+            } else {
+                recentChanges(in: window, inspectionItems: inspectionItems)
+                    .task { await commissions.loadDeliveryIssues() }
+                    .refreshable { await commissions.loadDeliveryIssues() }
+            }
+        }
+        .navigationTitle(olderChanges ? "Ältere Änderungen" : "Synchronisierung")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await commissions.loadDeliveryIssues() }
-        .refreshable { await commissions.loadDeliveryIssues() }
         .confirmationDialog(
             resolution?.keepLocal == true ? "Lokale Änderungen erneut anwenden?" : "Lokale Änderungen verwerfen?",
             isPresented: Binding(get: { resolution != nil }, set: { if !$0 { resolution = nil } }),
@@ -186,7 +221,7 @@ struct SynchronizationView: View {
 
     private func statusRow(isSyncing: Bool, pending: Int, lastSync: Date?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(isSyncing ? "Übertragung läuft" : (pending == 0 ? "Keine ausstehenden Änderungen" : "\(pending) ausstehende Änderungen"), systemImage: isSyncing ? "arrow.triangle.2.circlepath" : "tray")
+            Label(isSyncing ? "Übertragung läuft" : (pending == 0 ? "Keine ausstehenden Änderungen der letzten \(SynchronizationWindow.days) Tage" : "\(pending) ausstehende Änderungen"), systemImage: isSyncing ? "arrow.triangle.2.circlepath" : "tray")
             if let lastSync { Text("Zuletzt übertragen: \(lastSync.formatted(.dateTime.day().month(.abbreviated).year().hour().minute().locale(Locale(identifier: "de_DE"))))").font(.caption).foregroundStyle(.secondary) }
         }
     }

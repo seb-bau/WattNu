@@ -30,6 +30,15 @@ enum Formatters {
         appointmentDate(from: value)
     }
 
+    static func synchronizationDate(_ value: String) -> Date? {
+        for formatter in appointmentISOFormatters {
+            if let date = formatter.date(from: value) ?? formatter.date(from: value + "Z") {
+                return date
+            }
+        }
+        return nil
+    }
+
     private static let appointmentDateCache: NSCache<NSString, NSDate> = {
         let cache = NSCache<NSString, NSDate>()
         cache.countLimit = 4096

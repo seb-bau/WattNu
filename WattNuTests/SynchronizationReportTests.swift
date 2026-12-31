@@ -62,6 +62,37 @@ struct SynchronizationReportTests {
         #expect(entry.totalRequests == 0)
     }
 
+    @Test func onlyTheLastTwentyDaysCountBeforeTheReportIsCapped() throws {
+        let start = now.addingTimeInterval(-20 * 24 * 60 * 60)
+        let window = SynchronizationWindow(now: now)
+        let old = start.addingTimeInterval(-1)
+        #expect(window.isOlderError("Konflikt", createdAt: old))
+        #expect(!window.isOlderError(nil, createdAt: old))
+        #expect(!window.isOlderError("Konflikt", createdAt: start))
+        for module in ["commissions", "inspections"] {
+            let dates = Array(repeating: old, count: 101) + [start, now, now.addingTimeInterval(1)]
+            let entries = dates.compactMap { date in
+                let item = SynchronizationItem(id: "test", entityID: 1, title: "Test", createdAt: date, error: "Konflikt", details: nil)
+                return SynchronizationReportEntry(item: item, module: module, now: now)
+            }
+            let report = SynchronizationReport(deviceID: "device", appVersion: "1", appBuild: "1", entries: entries)
+            #expect(report.totalEntries == 2)
+            #expect(report.entries.compactMap(\.createdAt) == [start.ISO8601Format(), now.ISO8601Format()])
+            let waiting = SynchronizationItem(id: "waiting", entityID: 1, title: "Test", createdAt: old, error: nil, details: nil)
+            #expect(SynchronizationReportEntry(item: waiting, module: module, now: now) == nil)
+        }
+    }
+
+    @Test func deliveryIssuesUseUtcForTimestampsWithoutAnOffsetAndExpireInMemory() throws {
+        let issue = try #require(SynchronizationDeliveryIssue(["message": "Fehler", "created_at": "2026-03-26T14:00:00.000000"]))
+        let sameDate = try #require(SynchronizationDeliveryIssue(["message": "Fehler", "created_at": "2026-03-26T15:00:00+01:00"]))
+        #expect(issue.createdAt == sameDate.createdAt)
+        let lastMoment = issue.createdAt.addingTimeInterval(20 * 24 * 60 * 60)
+        #expect(SynchronizationWindow(now: lastMoment).contains(issue.createdAt))
+        #expect(!SynchronizationWindow(now: lastMoment.addingTimeInterval(1)).contains(issue.createdAt))
+        #expect(SynchronizationDeliveryIssue(["message": "Ohne Datum"]) == nil)
+    }
+
     @Test func aFreshCompletionIsOmittedAndAnOlderWaitingEntryHasNoError() throws {
         let fresh = SynchronizationItem(
             id: "fresh", entityID: 10, title: "Auftrag abschließen", createdAt: now,

@@ -31,7 +31,11 @@ struct CommissionPreparationTests {
                 snapshot.resources[key] = CommissionOfflineResource(path: "/api/my-time", query: query, data: PreparationScenario.dayData(date), fetchedAt: .distantPast)
             }
             if queued { snapshot.preparation.append(key) }
-            if oldErrors { snapshot.preparationErrors[key] = "Vorheriger Verbindungsfehler" }
+            if oldErrors {
+                snapshot.preparationErrors[key] = "Vorheriger Verbindungsfehler"
+                if snapshot.preparationErrorDates == nil { snapshot.preparationErrorDates = [:] }
+                snapshot.preparationErrorDates?[key] = Date()
+            }
         }
         if let preparation { snapshot.preparation = preparation }
         let account = SHA256.hash(data: Data("\(baseURL.absoluteString)|1".utf8)).map { String(format: "%02x", $0) }.joined()
@@ -165,7 +169,7 @@ struct CommissionPreparationTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let reporter = SynchronizationReporter(defaults: defaults)
         var counts: [Int] = []
-        let original = SynchronizationReport(deviceID: "device", appVersion: "1", appBuild: "1", entries: fixture.store.preparationIssues.map(SynchronizationReportEntry.init(issue:)))
+        let original = SynchronizationReport(deviceID: "device", appVersion: "1", appBuild: "1", entries: fixture.store.preparationIssues().map(SynchronizationReportEntry.init(issue:)))
         await reporter.sendIfNeeded(original, baseURL: baseURL, userID: user.id) { counts.append($0.totalEntries) }
 
         let searchPath = "/api/inventory/search"
@@ -187,7 +191,7 @@ struct CommissionPreparationTests {
         #expect(fixture.store.snapshot.preparationErrors.isEmpty)
         #expect(fixture.store.snapshot.preparationErrorDates?.isEmpty != false)
         #expect(fixture.store.snapshot.preparationRequests?.isEmpty != false)
-        let cleared = SynchronizationReport(deviceID: "device", appVersion: "1", appBuild: "1", entries: fixture.store.preparationIssues.map(SynchronizationReportEntry.init(issue:)))
+        let cleared = SynchronizationReport(deviceID: "device", appVersion: "1", appBuild: "1", entries: fixture.store.preparationIssues().map(SynchronizationReportEntry.init(issue:)))
         await reporter.sendIfNeeded(cleared, baseURL: baseURL, userID: user.id) { counts.append($0.totalEntries) }
         #expect(counts == [1, 0])
 
@@ -200,7 +204,7 @@ struct CommissionPreparationTests {
             Issue.record("Ein fehlender Artikel muss auch nach dem Neustart ein leeres Suchergebnis bleiben.")
         } catch APIError.inventoryItemNotFound {}
         #expect(reopened.snapshot.preparation.isEmpty)
-        #expect(reopened.preparationIssues.isEmpty)
+        #expect(reopened.preparationIssues().isEmpty)
         reopened.setActive(true)
         await Task.yield()
         #expect(fixture.scenario.count("/api/mobile/offline-data") == 2)
@@ -464,7 +468,7 @@ struct CommissionPreparationTests {
         reopened.setActive(true)
         try await Task.sleep(for: .milliseconds(100))
         #expect(fixture.scenario.count(media) == 1)
-        #expect(reopened.preparationIssues.isEmpty)
+        #expect(reopened.preparationIssues().isEmpty)
     }
 
     @Test func anExplicitSuccessfulRefreshRestoresASuspendedResource() async throws {
@@ -481,7 +485,29 @@ struct CommissionPreparationTests {
         let restored = try await client.fetchCommissionPhotos(commissionId: 10, refresh: true)
         #expect(restored.map(\.id) == [50])
         #expect(fixture.store.snapshot.suspendedPreparationKeys?.contains(path) != true)
-        #expect(fixture.store.preparationIssues.isEmpty)
+        #expect(fixture.store.preparationIssues().isEmpty)
+    }
+
+    @Test func refreshErrorsExpirePerPathBeforeGroupingWithoutChangingTheQueue() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let start = now.addingTimeInterval(-20 * 24 * 60 * 60)
+        let old = "/api/commissions/10/time"
+        let current = "/api/commissions/10/materials"
+        let undated = "/api/commissions/10/photos"
+        let errors = [old: "Alter Fehler", current: "Aktueller Fehler", undated: "Ohne Zeitstempel"]
+        let fixture = try fixture(dates: [], preparationErrors: errors, preparationErrorDates: [old: start.addingTimeInterval(-1), current: start])
+        defer { fixture.close() }
+        let store = fixture.store
+        let issues = store.preparationIssues(in: SynchronizationWindow(now: now))
+        #expect(issues.count == 1)
+        let issue = try #require(issues.first)
+        #expect(issue.createdAt == start)
+        #expect(issue.paths == [current])
+        #expect(issue.messages == ["Aktueller Fehler"])
+        #expect(issue.requests.map(\.path) == [current])
+        #expect(store.preparationIssues(in: SynchronizationWindow(now: now.addingTimeInterval(1))).isEmpty)
+        #expect(store.snapshot.preparationErrors == errors)
+        #expect(Set(store.snapshot.preparation) == Set(errors.keys))
     }
 
     @Test func refreshFailuresAreGroupedByOrderWithAnIdentifierAndTime() async throws {
@@ -492,7 +518,7 @@ struct CommissionPreparationTests {
         fixture.scenario.setReplies([.response(200, response)], for: "/api/mobile/offline-data")
         fixture.store.setActive(true)
         try await waitUntil { fixture.store.snapshot.preparationErrorDates?.count == 2 }
-        let issues = fixture.store.preparationIssues
+        let issues = fixture.store.preparationIssues()
         #expect(issues.count == 1)
         let issue = try #require(issues.first)
         #expect(issue.entityID == 10)
@@ -1219,12 +1245,12 @@ struct CommissionPreparationTests {
         let fixture = try fixture(dates: dates, cached: true, oldErrors: true)
         defer { fixture.close() }
         let store = fixture.store
-        #expect(store.preparationIssues.count == 1)
-        #expect(store.preparationIssues.first?.paths.count == 30)
+        #expect(store.preparationIssues().count == 1)
+        #expect(store.preparationIssues().first?.paths.count == 30)
         store.setActive(true)
         try await waitUntil { store.snapshot.preparation.isEmpty }
         #expect(store.snapshot.preparationErrors.isEmpty)
-        #expect(store.preparationIssues.isEmpty)
+        #expect(store.preparationIssues().isEmpty)
         #expect(store.message.isEmpty)
         #expect(dates.allSatisfy { fixture.scenario.count("/api/my-time?date=" + $0) == 1 })
         try store.retrySynchronization()
@@ -1284,7 +1310,7 @@ struct CommissionPreparationTests {
         #expect(store.snapshot.preparationRequests?[invalid]?.httpStatus == 400)
         #expect(store.snapshot.preparationRequests?[config]?.httpStatus == 503)
         #expect(store.snapshot.preparationRequests?[config]?.path == config)
-        let requests = store.preparationIssues.flatMap(\.requests)
+        let requests = store.preparationIssues().flatMap(\.requests)
         #expect(requests.contains { $0.path == invalid && $0.method == "GET" && $0.httpStatus == 400 })
         #expect(requests.contains { $0.path == config && $0.method == "GET" && $0.httpStatus == 503 })
         store.stop()
@@ -1312,7 +1338,7 @@ struct CommissionPreparationTests {
         try await waitUntil { fixture.store.snapshot.preparationErrors[path] != nil }
         #expect(fixture.store.snapshot.resources[path] != nil)
         #expect(fixture.store.snapshot.preparationRequests?[path]?.httpStatus == 200)
-        #expect(fixture.store.preparationIssues.first?.requests.first?.path == path)
+        #expect(fixture.store.preparationIssues().first?.requests.first?.path == path)
     }
 
     @Test func aRejectedBatchIsReportedAsTheBatchRequestInsteadOfInventingIndividualStatuses() async throws {
@@ -1323,7 +1349,7 @@ struct CommissionPreparationTests {
         fixture.scenario.setReplies([.response(400, try CommissionOfflineJSON.data(["message": "Dieser Datenbereich ist nicht freigegeben."]))], for: batch)
         fixture.store.setActive(true)
         try await waitUntil { fixture.store.snapshot.preparationErrors.count == 2 }
-        for issue in fixture.store.preparationIssues {
+        for issue in fixture.store.preparationIssues() {
             #expect(issue.requests.contains { $0.path == batch && $0.method == "POST" && $0.httpStatus == 400 })
             #expect(issue.requests.contains { paths.contains($0.path) && $0.method == "GET" && $0.httpStatus == nil })
         }
