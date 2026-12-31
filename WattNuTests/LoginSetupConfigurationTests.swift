@@ -6,17 +6,46 @@ import Testing
 struct LoginSetupConfigurationTests {
     @Test func serverNamesDefaultToHTTPSAndMicrosoftLogin() throws {
         let configuration = try LoginSetupConfiguration(code: """
-        {"server":" blabla.example.org ","login_type":" Microsoft "}
+        {"server":" Blabla.Example.org ","login_type":" Microsoft "}
         """)
         #expect(configuration.baseURL.absoluteString == "https://blabla.example.org")
         #expect(configuration.loginType == .microsoft)
     }
 
-    @Test(arguments: ["https://backend.example.org:8443/machma/", "http://192.168.1.12:5000"])
-    func explicitServerURLsKeepTheirPortAndBasePath(server: String) throws {
+    @Test(arguments: ["", "http://", "HTTP://", "https://", "HtTpS://"])
+    func manualAndScannedAddressesUseHTTPS(scheme: String) throws {
+        let server = " \(scheme)backend.example.org:8443/MachMa/ "
+        let expected = "https://backend.example.org:8443/MachMa/"
+        let address = try #require(BackendAddress(server))
+        #expect(address.url.absoluteString == expected)
+
         let configuration = try setup(server: server, loginType: "password")
-        #expect(configuration.baseURL.absoluteString == server)
+        #expect(configuration.baseURL.absoluteString == expected)
         #expect(configuration.loginType == .password)
+    }
+
+    @Test(arguments: ["192.168.1.12:5000", "http://192.168.1.12:5000"])
+    func storedServersAreUpgradedBeforeFirstUse(server: String) throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(server, forKey: "baseURLString")
+
+        let settings = LocalAppSettings(defaults: defaults)
+        #expect(settings.baseURL?.absoluteString == "https://192.168.1.12:5000")
+        #expect(defaults.string(forKey: "baseURLString") == "https://192.168.1.12:5000")
+    }
+
+    @Test func manualSetupStoresOnlyTheHTTPSAddress() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = LocalAppSettings(defaults: defaults)
+        settings.backendAddress = try #require(BackendAddress("http://server.example.org/Api"))
+
+        #expect(settings.baseURLString == "https://server.example.org/Api")
+        #expect(defaults.string(forKey: "baseURLString") == settings.baseURLString)
+        #expect(LocalAppSettings(defaults: defaults).baseURL == settings.baseURL)
     }
 
     @Test(arguments: [
@@ -39,7 +68,8 @@ struct LoginSetupConfigurationTests {
     }
 
     @Test(arguments: [
-        "", "/", "https://", "ftp://example.org", "msauth://example.org",
+        "", "/", "https://", "http://", "http:/example.org", "https://http://example.org",
+        "ftp://example.org", "msauth://example.org",
         "https://user:secret@example.org", "user@example.org",
         "https://example.org?login_type=microsoft", "https://example.org#login",
         "https://example.org:0", "https://example.org:65536",
@@ -47,6 +77,7 @@ struct LoginSetupConfigurationTests {
         "example.org\n/other", "example.org\\other"
     ])
     func invalidOrAmbiguousServerAddressesAreRejected(server: String) {
+        #expect(BackendAddress(server) == nil)
         #expect(throws: LoginSetupError.self) {
             try setup(server: server, loginType: "microsoft")
         }
@@ -65,10 +96,41 @@ struct LoginSetupConfigurationTests {
     @Test func passwordLoginUsesTheScannedServerConfiguration() async throws {
         let networkSession = makeNetworkSession()
         defer { networkSession.invalidateAndCancel() }
-        let configuration = try setup(server: "password.setup.invalid/machma", loginType: "password")
+        let configuration = try setup(server: "http://password.setup.invalid/machma", loginType: "password")
         let config = try await configuration.fetchMobileConfig(networkSession: networkSession)
         #expect(config.passwordLoginEnabled)
         #expect(config.microsoft == nil)
+    }
+
+    @Test func unencryptedBackendRequestsAreRejectedBeforeSending() async throws {
+        let networkSession = makeNetworkSession()
+        defer { networkSession.invalidateAndCancel() }
+        let url = try #require(URL(string: "http://password.setup.invalid/machma"))
+        let client = APIClient(baseURL: url, session: networkSession)
+        do {
+            _ = try await client.fetchMobileConfig()
+            Issue.record("Eine unverschlüsselte Anfrage wurde zugelassen.")
+        } catch APIError.invalidBaseURL {
+            return
+        }
+    }
+
+    @Test(arguments: ["http", "https"])
+    func backendRedirectsRequireHTTPS(scheme: String) async throws {
+        let networkSession = makeNetworkSession()
+        defer { networkSession.invalidateAndCancel() }
+        let source = try #require(URL(string: "https://password.setup.invalid"))
+        let target = try #require(URL(string: "\(scheme)://password.setup.invalid/machma"))
+        let response = try #require(HTTPURLResponse(
+            url: source, statusCode: 302, httpVersion: nil, headerFields: ["Location": target.absoluteString]
+        ))
+        let redirect = await HTTPSRedirectDelegate().urlSession(
+            networkSession,
+            task: networkSession.dataTask(with: source),
+            willPerformHTTPRedirection: response,
+            newRequest: URLRequest(url: target)
+        )
+        #expect(redirect?.url == (scheme == "https" ? target : nil))
     }
 
     @Test(arguments: ["microsoft", "password"])
@@ -113,6 +175,7 @@ private final class LoginSetupURLProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         guard let url = request.url,
+              url.scheme == "https",
               url.path == "/machma/api/mobile/config",
               request.httpMethod == "GET",
               request.value(forHTTPHeaderField: "Authorization") == nil,

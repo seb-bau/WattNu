@@ -4,29 +4,35 @@ import SwiftUI
 
 @MainActor
 final class LocalAppSettings: ObservableObject {
-    @Published var baseURLString: String {
+    private let defaults: UserDefaults
+
+    @Published var backendAddress: BackendAddress? {
         didSet {
-            UserDefaults.standard.set(baseURLString, forKey: Keys.baseURLString)
+            defaults.set(baseURLString, forKey: Keys.baseURLString)
         }
     }
 
     @Published var appearanceMode: AppAppearanceMode {
         didSet {
-            UserDefaults.standard.set(appearanceMode.rawValue, forKey: Keys.appearanceMode)
+            defaults.set(appearanceMode.rawValue, forKey: Keys.appearanceMode)
         }
     }
 
-    var baseURL: URL? {
-        URL(string: baseURLString.trimmingCharacters(in: .whitespacesAndNewlines))
-    }
+    var baseURL: URL? { backendAddress?.url }
+    var baseURLString: String { baseURL?.absoluteString ?? "" }
 
     var preferredColorScheme: ColorScheme? {
         appearanceMode.colorScheme
     }
 
-    init() {
-        self.baseURLString = UserDefaults.standard.string(forKey: Keys.baseURLString) ?? "https://public.mach-ma.app"
-        self.appearanceMode = AppAppearanceMode(rawValue: UserDefaults.standard.string(forKey: Keys.appearanceMode) ?? "system") ?? .system
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let storedServer = defaults.string(forKey: Keys.baseURLString)
+        self.backendAddress = BackendAddress(storedServer ?? "https://public.mach-ma.app")
+        self.appearanceMode = AppAppearanceMode(rawValue: defaults.string(forKey: Keys.appearanceMode) ?? "system") ?? .system
+        if let storedServer, let baseURL, storedServer != baseURL.absoluteString {
+            defaults.set(baseURL.absoluteString, forKey: Keys.baseURLString)
+        }
     }
 
     private enum Keys {

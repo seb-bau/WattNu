@@ -6,7 +6,8 @@ struct LoginSetupConfiguration {
         case password
     }
 
-    let baseURL: URL
+    let backendAddress: BackendAddress
+    var baseURL: URL { backendAddress.url }
     let loginType: LoginType
 
     init(code: String) throws {
@@ -18,28 +19,11 @@ struct LoginSetupConfiguration {
             throw LoginSetupError.unsupportedLoginType
         }
 
-        let server = payload.server.trimmingCharacters(in: .whitespacesAndNewlines)
-        let address = server.contains("://") ? server : "https://\(server)"
-        guard !server.isEmpty,
-              server.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
-              !server.contains("\\"),
-              var components = URLComponents(string: address),
-              let scheme = components.scheme?.lowercased(),
-              ["https", "http"].contains(scheme),
-              let host = components.host, !host.isEmpty,
-              components.user == nil, components.password == nil,
-              components.query == nil, components.fragment == nil,
-              components.port.map({ (1...65535).contains($0) }) ?? true else {
+        guard let backendAddress = BackendAddress(payload.server, lowercaseHost: true) else {
             throw LoginSetupError.invalidServer
         }
 
-        components.scheme = scheme
-        components.host = host.lowercased()
-        guard let baseURL = components.url else {
-            throw LoginSetupError.invalidServer
-        }
-
-        self.baseURL = baseURL
+        self.backendAddress = backendAddress
         self.loginType = loginType
     }
 
@@ -80,7 +64,7 @@ enum LoginSetupError: LocalizedError {
         case .invalidCode:
             return "Dieser QR-Code enthält keine gültige Server- und Anmeldekonfiguration."
         case .invalidServer:
-            return "Der QR-Code enthält keine gültige HTTP- oder HTTPS-Serveradresse."
+            return "Der QR-Code enthält keine gültige Serveradresse."
         case .unsupportedLoginType:
             return "Die Anmeldeart im QR-Code wird nicht unterstützt."
         case .loginTypeUnavailable(.microsoft):

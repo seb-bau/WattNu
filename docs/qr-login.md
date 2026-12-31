@@ -6,7 +6,7 @@ Oben rechts auf dem Anmeldebildschirm öffnet das QR-Symbol die Kamera. Der Code
 {"server":"blabla.example.org","login_type":"microsoft"}
 ```
 
-`server` enthält den Servernamen oder eine vollständige HTTP-/HTTPS-Adresse, bei Bedarf mit Port und Basispfad. Ohne Protokoll ergänzt die App `https://`. Benutzerinformationen, URL-Abfragen und Fragmente sind nicht erlaubt.
+`server` enthält den Servernamen, bei Bedarf mit Port und Basispfad. Wie bei der manuellen Einrichtung verwendet WattNu immer HTTPS. Die App ergänzt ein fehlendes `https://` und ersetzt `http://` vor der ersten Anfrage durch `https://`. So wird aus `http://example.org:8443/MachMa/` die Adresse `https://example.org:8443/MachMa/`. Benutzerinformationen, URL-Abfragen und Fragmente sind nicht erlaubt.
 
 `login_type` erlaubt `microsoft` oder `password`. Die App lädt die öffentlichen Anmeldeeinstellungen vom angegebenen Server und prüft, ob die gewünschte Methode verfügbar ist. Erst nach erfolgreicher Prüfung speichert sie die Serveradresse dauerhaft in den vorhandenen Verbindungseinstellungen. Fehlerhafte Codes, unerreichbare Server und dort nicht verfügbare Anmeldearten lassen die bisherige Verbindung unverändert.
 

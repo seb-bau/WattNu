@@ -44,6 +44,17 @@ enum APIError: LocalizedError {
     }
 }
 
+final class HTTPSRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    nonisolated func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        request.url?.scheme?.lowercased() == "https" ? request : nil
+    }
+}
+
 final class APIClient {
     var baseURL: URL
     var accessToken: String?
@@ -51,6 +62,7 @@ final class APIClient {
     weak var commissionStore: CommissionOfflineStore?
     
     private let session: URLSession
+    private let redirectDelegate = HTTPSRedirectDelegate()
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
@@ -1421,6 +1433,13 @@ final class APIClient {
         return try await perform(path: path, method: method, queryItems: [], bodyData: bodyData)
     }
 
+    private func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        guard request.url?.scheme?.lowercased() == "https" else {
+            throw APIError.invalidBaseURL
+        }
+        return try await session.data(for: request, delegate: redirectDelegate)
+    }
+
     private func perform<Response: Decodable>(path: String, method: String, queryItems: [URLQueryItem], bodyData: Data?, refreshBeforeReturning: Bool = false) async throws -> Response {
         if let commissionStore, commissionStore.handles(path: path, method: method) {
             let data = try await commissionStore.execute(path: path, method: method, queryItems: queryItems, body: bodyData, contentType: "application/json", accept: "application/json", refreshBeforeReturning: refreshBeforeReturning)
@@ -1452,7 +1471,7 @@ final class APIClient {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
 
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await load(request)
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.invalidResponse
@@ -1545,9 +1564,7 @@ final class APIClient {
 
         request.httpBody = bodyData
 
-        let result = try await session.data(
-            for: request
-        )
+        let result = try await load(request)
         let data = result.0
 
         guard let response = result.1 as? HTTPURLResponse else {
