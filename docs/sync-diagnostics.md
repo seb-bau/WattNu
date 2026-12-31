@@ -1,5 +1,9 @@
 # Synchronisierungsdiagnose
 
+Die Ansicht und der Gerätebericht berücksichtigen die letzten 20 Tage (480 Stunden). Maßgeblich ist die Erfassung des einzelnen Eintrags. Bei Ladefehlern prüft die App jeden Datenbereich vor der Gruppierung. Einträge ohne bekannten Zeitpunkt und zukünftige Zeitstempel bleiben außen vor. Erst danach greift die Grenze von 100 Einträgen pro Gerätebericht. Entfällt der letzte gemeldete Eintrag, übermittelt die App beim nächsten Abgleich einen leeren Bericht.
+
+Die Warteschlangen und die automatische Übertragung bleiben erhalten. Ältere lokale Konflikte lassen sich bei Bedarf über „Ältere Änderungen bearbeiten“ auflösen.
+
 Unter „Synchronisierung“ zeigen die technischen Details die Methode, den API-Pfad und den bekannten HTTP-Status eines fehlgeschlagenen Vorgangs. Lesebestätigungen heißen ausdrücklich „Lesebestätigung“ und lassen sich so von neu geschriebenen Vorgangsinformationen unterscheiden.
 
 Die App übernimmt diese Angaben in den Gerätebericht des Backends. Query-Parameter, Fragmente und Anfrageinhalte gehören nicht zu den Anfragedetails. Bei gruppierten Problemen werden bis zu 20 unterschiedliche Anfragen angezeigt; die vollständige Anzahl bleibt im Bericht erhalten. Bekannte HTTP-Statuswerte werden über App-Neustarts gespeichert. Ältere Warteschlangen ohne diese Angaben bleiben lesbar und erhalten keinen nachträglich geratenen Status.
