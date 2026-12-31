@@ -65,7 +65,16 @@ build_options=(
 )
 printf '\n[1/4] App und Tests kompilieren …\n'
 if ! xcodebuild "${build_options[@]}" build-for-testing > "$results/Build.log" 2>&1; then
-    tail -n 40 "$results/Build.log" >&2
+    if grep -q '^Stack dump:' "$results/Build.log"; then
+        printf 'Der Compiler ist abgestürzt. Auszug aus dem Absturzbericht:\n' >&2
+        awk '
+            /^Stack dump:/ { in_dump = 1; next }
+            in_dump && /^(Stack dump without|Failed frontend command:)/ { exit }
+            in_dump && !/Program arguments:/ { print; if (++lines == 15) exit }
+        ' "$results/Build.log" >&2
+    elif ! grep -Ei -m 10 -A 4 '(^|:[[:space:]]+)(fatal )?error:' "$results/Build.log" >&2; then
+        tail -n 40 "$results/Build.log" >&2
+    fi
     fail "Kompilierung fehlgeschlagen. Vollständiges Protokoll: $results/Build.log"
 fi
 

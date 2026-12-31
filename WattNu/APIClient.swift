@@ -49,9 +49,10 @@ final class HTTPSRedirectDelegate: NSObject, URLSessionTaskDelegate {
         _ session: URLSession,
         task: URLSessionTask,
         willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest
-    ) async -> URLRequest? {
-        request.url?.scheme?.lowercased() == "https" ? request : nil
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(request.url?.scheme?.lowercased() == "https" ? request : nil)
     }
 }
 
